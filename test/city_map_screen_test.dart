@@ -21,12 +21,14 @@ void main() {
         expect(shops[i].number, i + 1);
       }
 
-      // Shop 1 is playable Highway Kadak Dhaba
-      expect(shops.first.isPlayable, isTrue);
-      expect(shops.first.name, 'Highway Kadak Dhaba');
+      // Shop 1 and Shop 2 are playable (Highway Kadak Dhaba & Desi Fast Food Corner)
+      expect(shops[0].isPlayable, isTrue);
+      expect(shops[0].name, 'Highway Kadak Dhaba');
+      expect(shops[1].isPlayable, isTrue);
+      expect(shops[1].name, 'Desi Fast Food Corner');
 
-      // Shops 2-9 are unique non-playable previews
-      for (int i = 1; i < 9; i++) {
+      // Shops 3-9 are unique non-playable previews
+      for (int i = 2; i < 9; i++) {
         expect(shops[i].isPlayable, isFalse);
         expect(shops[i].isSupermarket, isFalse);
       }

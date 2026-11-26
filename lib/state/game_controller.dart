@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import '../data/deals_catalog.dart';
+import '../data/progression_config.dart';
 import '../engine/deals.dart';
 import '../engine/game_world.dart';
 import '../services/audio_service.dart';
@@ -9,25 +10,40 @@ import '../services/save_service.dart';
 
 /// Central game controller binding [GameWorld] simulation to Flutter UI.
 class GameController extends ChangeNotifier {
-  final GameWorld _world;
+  GameWorld _world;
   final SaveService _saveService;
   final AudioService audioService;
 
   DateTime _lastHapticTime = DateTime.fromMillisecondsSinceEpoch(0);
   double _autoSaveTimer = 0.0;
   bool _isInitialized = false;
+  Set<String> _unlockedStoreIds = {'store_1'};
+  final bool _customWorldProvided;
+
+  Set<String> get unlockedStoreIds => _unlockedStoreIds;
+  bool isStoreUnlocked(String storeId) =>
+      storeId == 'store_1' ||
+      _unlockedStoreIds.contains(storeId) ||
+      (storeId == 'store_2' &&
+          _world.progressionConfig.storeId == 'store_1' &&
+          (_world.isStoreMastered || _world.reputationPercent >= 100.0));
 
   GameController({
     GameWorld? world,
     SaveService? saveService,
     AudioService? audioService,
   })  : _world = world ?? GameWorld(),
+        _customWorldProvided = world != null,
         _saveService = saveService ?? SaveService(),
         audioService = audioService ?? AudioService() {
     _initSave();
+    _bindWorldCallbacks();
+  }
+
+  void _bindWorldCallbacks() {
 
     _world.onItemPickedUp = (_) {
-      this.audioService.playPour();
+      audioService.playPour();
       _triggerHaptic(HapticFeedback.lightImpact);
       notifyListeners();
     };
@@ -38,13 +54,13 @@ class GameController extends ChangeNotifier {
     };
 
     _world.onItemServed = (_) {
-      this.audioService.playServe();
+      audioService.playServe();
       _triggerHaptic(HapticFeedback.mediumImpact);
       notifyListeners();
     };
 
     _world.onCashCollected = (_) {
-      this.audioService.playCoin();
+      audioService.playCoin();
       _triggerHaptic(HapticFeedback.selectionClick);
       notifyListeners();
     };
@@ -55,7 +71,10 @@ class GameController extends ChangeNotifier {
     };
 
     _world.onStoreMastered = () {
-      this.audioService.playMilestone();
+      audioService.playMilestone();
+      if (_world.progressionConfig.storeId == 'store_1') {
+        _unlockedStoreIds.add('store_2');
+      }
       saveGame();
       notifyListeners();
     };
@@ -74,20 +93,20 @@ class GameController extends ChangeNotifier {
     };
 
     _world.onVipCarArrived = (car) {
-      this.audioService.playCarHorn();
+      audioService.playCarHorn();
       _triggerHaptic(HapticFeedback.heavyImpact);
       notifyListeners();
     };
 
     _world.onVipCarParked = (car) {
-      this.audioService.playCarBrake();
+      audioService.playCarBrake();
       _triggerHaptic(HapticFeedback.mediumImpact);
       notifyListeners();
     };
 
     _world.onVipCarCompleted = (car) {
-      this.audioService.playMilestone();
-      this.audioService.playCoin();
+      audioService.playMilestone();
+      audioService.playCoin();
       _triggerHaptic(HapticFeedback.heavyImpact);
       saveGame();
       notifyListeners();
@@ -108,8 +127,39 @@ class GameController extends ChangeNotifier {
     audioService.isMuted = !soundEnabled;
     audioService.isHapticsEnabled = hapticsEnabled;
 
+    _unlockedStoreIds = await _saveService.loadUnlockedStoreIds();
+    if (!_customWorldProvided) {
+      final activeStoreId = await _saveService.loadActiveStoreId();
+      if (activeStoreId == 'store_2') {
+        _world = GameWorld(config: StoreProgressionConfig.store2);
+        _bindWorldCallbacks();
+      }
+    }
+
     await _saveService.loadStoreState(_world);
     _isInitialized = true;
+    notifyListeners();
+  }
+
+  /// Switches active franchise location, saving current store and loading target store's independent state.
+  Future<void> switchStore(String storeId) async {
+    if (_world.progressionConfig.storeId == storeId) return;
+    await _saveService.saveStoreState(_world);
+
+    final config = storeId == 'store_2'
+        ? StoreProgressionConfig.store2
+        : StoreProgressionConfig.store1;
+    _world = GameWorld(config: config);
+    _bindWorldCallbacks();
+    await _saveService.loadStoreState(_world);
+    await _saveService.saveStoreState(_world);
+    notifyListeners();
+  }
+
+  /// Explicitly unlocks a store (e.g., via Store 1 mastery or early access rewarded ad).
+  Future<void> unlockStore(String storeId) async {
+    _unlockedStoreIds.add(storeId);
+    await _saveService.unlockStore(storeId);
     notifyListeners();
   }
 

@@ -37,12 +37,13 @@ class WorldPainter extends CustomPainter {
       SpriteRenderer.drawVipCar(canvas, world.activeVipCar!);
     }
 
-    // 2. Draw Floor
+    // 2. Draw Floor (Store 1 classic tiles OR Store 2 Multi-Room layout)
     SpriteRenderer.drawFloor(
       canvas,
       world.worldWidth,
       world.worldHeight,
       world.wallThickness,
+      isStore2: world.isStore2,
     );
 
     // 3. Draw In-Place Machine Upgrade & Floor Unlock Pads (M4)
@@ -61,9 +62,9 @@ class WorldPainter extends CustomPainter {
       );
     }
 
-    // 4. Draw Unlocked Dining Tables (M4)
+    // 4. Draw Unlocked Dining Tables (M4 & M14 VIP Tables)
     for (final table in world.diningTables) {
-      SpriteRenderer.drawDiningTable(canvas, table);
+      SpriteRenderer.drawDiningTable(canvas, table, isStore2: world.isStore2);
     }
 
     // 5. Draw Boundary Walls
@@ -105,7 +106,7 @@ class WorldPainter extends CustomPainter {
       if (char is PlayerEntity) {
         SpriteRenderer.drawPlayer(canvas, char);
       } else if (char is CustomerEntity) {
-        SpriteRenderer.drawCustomer(canvas, char);
+        SpriteRenderer.drawCustomer(canvas, char, isStore2: world.isStore2);
       } else if (char is StaffEntity) {
         if (char.role == StaffRole.cashier) {
           SpriteRenderer.drawCashier(canvas, char);

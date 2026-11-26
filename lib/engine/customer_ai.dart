@@ -109,7 +109,7 @@ class CustomerEntity {
   }
 
   void receiveItem(ItemType item) {
-    if (item == ItemType.paratha) {
+    if (item == ItemType.paratha || item == ItemType.burger) {
       receivedParatha++;
     } else {
       receivedChai++;
@@ -258,6 +258,7 @@ class CustomerSystem {
   double spawnTimer;
   int nextCustomerId;
   bool Function()? canOrderParatha;
+  ItemType secondaryItemType = ItemType.paratha;
 
   // Event callbacks
   void Function(CustomerEntity, ItemType)? onCustomerServed;
@@ -472,13 +473,14 @@ class CustomerSystem {
             seat.isOccupied = false;
             seat.isSeated = false;
             seat.hasDirtyTray = true;
-            // Mixed combo customer leaves bigger tip!
+            // Mixed combo customer leaves bigger tip! (+20 VIP Lounge table bonus!)
+            final vipBonus = (table?.isVipTable == true) ? 20.0 : 0.0;
             if (customer.isMixed) {
-              seat.cashTip = GameBalance.dineInTipMixed;
+              seat.cashTip = GameBalance.dineInTipMixed + vipBonus;
             } else if (customer.hasParatha) {
-              seat.cashTip = GameBalance.dineInTipParatha;
+              seat.cashTip = GameBalance.dineInTipParatha + vipBonus;
             } else {
-              seat.cashTip = GameBalance.dineInTip;
+              seat.cashTip = GameBalance.dineInTip + vipBonus;
             }
           }
           if (table != null) {
@@ -518,8 +520,9 @@ class CustomerSystem {
             ItemType? toServe;
             if (headCustomer.remainingChai > 0 && counter.hasFoodItem(ItemType.chai)) {
               toServe = ItemType.chai;
-            } else if (headCustomer.remainingParatha > 0 && counter.hasFoodItem(ItemType.paratha)) {
-              toServe = ItemType.paratha;
+            } else if (headCustomer.remainingParatha > 0 &&
+                counter.hasFoodItem(secondaryItemType)) {
+              toServe = secondaryItemType;
             }
 
             if (toServe != null) {

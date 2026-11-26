@@ -132,16 +132,65 @@ class StoreProgressionConfig {
     ],
   );
 
-  /// Store 2: City Food Street (Future Location - Scaled Difficulty)
+  /// Store 2: Desi Fast Food Corner (City Food Street - Multi-Room & Burgers)
   static const StoreProgressionConfig store2 = StoreProgressionConfig(
     storeId: 'store_2',
-    storeName: 'City Food Street',
-    customerReputationDelta: 0.1, // Half increment for larger store
-    sadCustomerReputationDelta: -0.15,
+    storeName: 'Desi Fast Food Corner',
+    customerReputationDelta: 0.15,
+    sadCustomerReputationDelta: -0.2,
     upgradeReputationDelta: 0.0,
-    baseSpawnInterval: 2.0,
-    minSpawnInterval: 0.5,
+    baseSpawnInterval: 3.2,
+    minSpawnInterval: 1.5,
     queueCapacity: 10,
-    goals: [],
+    goals: [
+      StoreGoal(
+        id: 'hire_cashier',
+        title: 'Hire Cashier',
+        description: 'Automate fast food counter transactions',
+        type: GoalType.hireCashier,
+        targetValue: 1,
+        icon: '👨‍💼',
+      ),
+      StoreGoal(
+        id: 'hire_workers_3',
+        title: 'Hire 3 Workers',
+        description: 'Assemble a 3-member runner & busboy crew',
+        type: GoalType.hireWorkers,
+        targetValue: 3,
+        icon: '🏃',
+      ),
+      StoreGoal(
+        id: 'unlock_tables_2',
+        title: 'Unlock 2 Dining Tables',
+        description: 'Open Main Dining Hall seating',
+        type: GoalType.unlockTables,
+        targetValue: 2,
+        icon: '🪑',
+      ),
+      StoreGoal(
+        id: 'unlock_paratha',
+        title: 'Unlock Burger Grill',
+        description: 'Fire up sizzling Bun Kababs & Burgers',
+        type: GoalType.unlockParatha,
+        targetValue: 1,
+        icon: '🍔',
+      ),
+      StoreGoal(
+        id: 'upgrade_kettle_5',
+        title: 'Master Beverage Kettle',
+        description: 'Upgrade drink station to Level 5 (MAX)',
+        type: GoalType.upgradeKettle,
+        targetValue: 5,
+        icon: '☕',
+      ),
+      StoreGoal(
+        id: 'reach_reputation_100',
+        title: '100% Fast Food Empire',
+        description: 'Achieve 100% 5-Star City Food Street status',
+        type: GoalType.reachReputation,
+        targetValue: 100,
+        icon: '⭐',
+      ),
+    ],
   );
 }

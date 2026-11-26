@@ -144,6 +144,8 @@ class SpriteRenderer {
       final item = player.carriedItems[i];
       if (item == ItemType.dirtyTray) {
         _drawCarriedDirtyTray(canvas);
+      } else if (item == ItemType.burger) {
+        _drawBurger(canvas, 0.85);
       } else if (item == ItemType.paratha) {
         _drawCarriedParatha(canvas);
       } else {
@@ -234,7 +236,11 @@ class SpriteRenderer {
 
   /// Draws an animated cartoon customer with clothing variant, hair/cap,
   /// walking animation, drop shadow, and floating order speech bubble.
-  static void drawCustomer(Canvas canvas, CustomerEntity customer) {
+  static void drawCustomer(
+    Canvas canvas,
+    CustomerEntity customer, {
+    bool isStore2 = false,
+  }) {
     if (customer.state == CustomerState.despawned) return;
 
     canvas.save();
@@ -464,7 +470,11 @@ class SpriteRenderer {
       canvas.save();
       canvas.translate(0, 12);
       if (customer.hasParatha && !customer.hasChai) {
-        _drawParathaPlate(canvas, 0.65);
+        if (isStore2) {
+          _drawBurger(canvas, 0.65);
+        } else {
+          _drawParathaPlate(canvas, 0.65);
+        }
       } else {
         _drawChaiCup(canvas, 0.65);
       }
@@ -477,7 +487,7 @@ class SpriteRenderer {
     if ((customer.state == CustomerState.waitingInQueue ||
             customer.state == CustomerState.beingServed) &&
         customer.isAtFrontOfCounter) {
-      _drawOrderSpeechBubble(canvas, customer);
+      _drawOrderSpeechBubble(canvas, customer, isStore2: isStore2);
     } else if (customer.state == CustomerState.waitingForTable) {
       _drawWaitingForTableReaction(canvas, customer);
     } else if (customer.state == CustomerState.leavingUnhappy) {
@@ -485,13 +495,17 @@ class SpriteRenderer {
     } else if (customer.state == CustomerState.leavingHappy) {
       _drawHappyReaction(canvas);
     } else if (customer.state == CustomerState.eating) {
-      _drawEatingReaction(canvas, customer);
+      _drawEatingReaction(canvas, customer, isStore2: isStore2);
     }
 
     canvas.restore();
   }
 
-  static void _drawEatingReaction(Canvas canvas, CustomerEntity customer) {
+  static void _drawEatingReaction(
+    Canvas canvas,
+    CustomerEntity customer, {
+    bool isStore2 = false,
+  }) {
     const bubbleWidth = 38.0;
     const bubbleHeight = 22.0;
     const bubbleY = -34.0;
@@ -519,9 +533,10 @@ class SpriteRenderer {
       ..close();
     canvas.drawPath(tail, Paint()..color = Colors.white);
 
+    final secIcon = isStore2 ? '🍔' : '🫓';
     final reactionText = customer.isMixed
-        ? '☕🫓😋'
-        : (customer.hasParatha ? '🫓😋' : '☕😋');
+        ? '☕$secIcon😋'
+        : (customer.hasParatha ? '$secIcon😋' : '☕😋');
     final textPainter = TextPainter(
       text: TextSpan(
         text: reactionText,
@@ -588,7 +603,11 @@ class SpriteRenderer {
     );
   }
 
-  static void _drawOrderSpeechBubble(Canvas canvas, CustomerEntity customer) {
+  static void _drawOrderSpeechBubble(
+    Canvas canvas,
+    CustomerEntity customer, {
+    bool isStore2 = false,
+  }) {
     final remC = customer.remainingChai;
     final remP = customer.remainingParatha;
     final isMixed = remC > 0 && remP > 0;
@@ -653,9 +672,9 @@ class SpriteRenderer {
               fontSize: 13,
             ),
           ),
-          const TextSpan(
-            text: '🫓',
-            style: TextStyle(fontSize: 13),
+          TextSpan(
+            text: isStore2 ? '🍔' : '🫓',
+            style: const TextStyle(fontSize: 13),
           ),
           TextSpan(
             text: ' $remP',
@@ -676,10 +695,14 @@ class SpriteRenderer {
         Offset(-textPainter.width / 2, bubbleY - textPainter.height / 2),
       );
     } else if (remP > 0) {
-      // Paratha only
+      // Paratha / Burger only
       canvas.save();
       canvas.translate(-11, bubbleY - 1);
-      _drawParathaPlate(canvas, 0.55);
+      if (isStore2) {
+        _drawBurger(canvas, 0.55);
+      } else {
+        _drawParathaPlate(canvas, 0.55);
+      }
       canvas.restore();
 
       final textPainter = TextPainter(
@@ -808,6 +831,54 @@ class SpriteRenderer {
   }
 
   /// Draws a hot, crispy golden Lachha Paratha on a stainless steel plate.
+  /// Draws a juicy cartoon Desi Burger / Bun Kabab.
+  static void _drawBurger(Canvas canvas, [double scale = 1.0]) {
+    canvas.save();
+    canvas.scale(scale, scale);
+
+    // Bottom bun
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        const Rect.fromLTWH(-11, 3, 22, 5.5),
+        const Radius.circular(3),
+      ),
+      Paint()..color = const Color(0xFFD48834),
+    );
+    // Sizzling beef/shami patty
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        const Rect.fromLTWH(-12, -1, 24, 5),
+        const Radius.circular(2.5),
+      ),
+      Paint()..color = const Color(0xFF5D3A1A),
+    );
+    // Melted cheddar cheese slice
+    canvas.drawRect(
+      const Rect.fromLTWH(-11, -3, 22, 2.5),
+      Paint()..color = const Color(0xFFFFCA28),
+    );
+    // Crisp green lettuce
+    canvas.drawRect(
+      const Rect.fromLTWH(-12, -5, 24, 2.2),
+      Paint()..color = const Color(0xFF66BB6A),
+    );
+    // Golden sesame top bun dome
+    canvas.drawArc(
+      Rect.fromCenter(center: const Offset(0, -4.5), width: 22, height: 15),
+      math.pi,
+      math.pi,
+      true,
+      Paint()..color = const Color(0xFFE6A145),
+    );
+    // Sesame seeds
+    final seedPaint = Paint()..color = const Color(0xFFFFF8E1);
+    canvas.drawCircle(const Offset(-4, -9), 0.9, seedPaint);
+    canvas.drawCircle(const Offset(3, -10), 0.9, seedPaint);
+    canvas.drawCircle(const Offset(0, -7.5), 0.9, seedPaint);
+
+    canvas.restore();
+  }
+
   static void _drawParathaPlate(Canvas canvas, [double scale = 1.0]) {
     canvas.save();
     canvas.scale(scale, scale);
@@ -891,14 +962,16 @@ class SpriteRenderer {
     );
   }
 
-  /// Draws the Tawa Paratha cooking station (crispy lachha parathas).
+  /// Draws the Tawa Paratha (Store 1) or Burger Grill (Store 2) cooking station.
   static void drawParathaStation(Canvas canvas, ParathaStation station) {
+    final isBurger = station.itemType == ItemType.burger;
     if (!station.isUnlocked) {
       // Locked state: Draw subtle dashed blueprint table showing future station spot
       final left = station.position.x - station.width / 2;
       final top = station.position.y - station.height / 2;
       final blueprintBorder = Paint()
-        ..color = const Color(0xFFE65100).withValues(alpha: 0.4)
+        ..color = (isBurger ? const Color(0xFFD32F2F) : const Color(0xFFE65100))
+            .withValues(alpha: 0.4)
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.5;
       final blueprintFill = Paint()
@@ -912,10 +985,10 @@ class SpriteRenderer {
       canvas.drawRRect(rrect, blueprintBorder);
 
       final lockPainter = TextPainter(
-        text: const TextSpan(
-          text: '🔒 TAWA PARATHA',
+        text: TextSpan(
+          text: isBurger ? '🔒 BURGER GRILL' : '🔒 TAWA PARATHA',
           style: TextStyle(
-            color: Color(0xFFBF360C),
+            color: isBurger ? const Color(0xFFB71C1C) : const Color(0xFFBF360C),
             fontWeight: FontWeight.bold,
             fontSize: 9,
           ),
@@ -1082,7 +1155,7 @@ class SpriteRenderer {
       trayPaint,
     );
 
-    // Stacking parathas upwards on the shelf
+    // Stacking parathas/burgers upwards on the shelf
     for (int i = 0; i < station.shelfCount; i++) {
       final col = i % 2;
       final layer = i ~/ 2;
@@ -1091,14 +1164,20 @@ class SpriteRenderer {
 
       canvas.save();
       canvas.translate(itemX, itemY);
-      _drawParathaPlate(canvas, 0.58);
+      if (isBurger) {
+        _drawBurger(canvas, 0.58);
+      } else {
+        _drawParathaPlate(canvas, 0.58);
+      }
       canvas.restore();
     }
 
     // Shelf Inventory Badge
     final countPainter = TextPainter(
       text: TextSpan(
-        text: '🫓 ${station.shelfCount}/${station.shelfCapacity}',
+        text: isBurger
+            ? '🍔 ${station.shelfCount}/${station.shelfCapacity}'
+            : '🫓 ${station.shelfCount}/${station.shelfCapacity}',
         style: const TextStyle(
           color: Colors.white,
           fontWeight: FontWeight.bold,
@@ -1520,7 +1599,9 @@ class SpriteRenderer {
           final itemY = towerBaseY - (i * 6.5);
           canvas.save();
           canvas.translate(towerBaseX, itemY);
-          if (tower.itemType == ItemType.paratha) {
+          if (tower.itemType == ItemType.burger) {
+            _drawBurger(canvas, 0.65);
+          } else if (tower.itemType == ItemType.paratha) {
             _drawParathaPlate(canvas, 0.65);
           } else {
             _drawChaiCup(canvas, 0.65);
@@ -1530,9 +1611,11 @@ class SpriteRenderer {
 
         // Tower Count Badge above the stack
         final topY = towerBaseY - (tower.count * 6.5) - 14.0;
-        final badgeLabel = tower.itemType == ItemType.paratha
-            ? '🫓 ${tower.count}'
-            : '☕ ${tower.count}';
+        final badgeLabel = tower.itemType == ItemType.burger
+            ? '🍔 ${tower.count}'
+            : (tower.itemType == ItemType.paratha
+                ? '🫓 ${tower.count}'
+                : '☕ ${tower.count}');
         _drawMiniCountBadge(
           canvas,
           Offset(towerBaseX, topY),
@@ -1858,25 +1941,58 @@ class SpriteRenderer {
     }
   }
 
-  /// Draws the dhaba floor grid with checkered warm tiles.
+  /// Draws the dhaba floor grid (Store 1 classic tiles OR Store 2 3-room layout).
   static void drawFloor(
     Canvas canvas,
     double width,
     double height,
-    double wallThickness,
-  ) {
+    double wallThickness, {
+    bool isStore2 = false,
+  }) {
     const tileSize = 60.0;
-    final paintLight = Paint()..color = AppTheme.floorTileLight;
-    final paintDark = Paint()..color = AppTheme.floorTileDark;
-    final groutPaint = Paint()
-      ..color = const Color(0x1A000000)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.0;
-
     final startX = wallThickness;
     final endX = width - wallThickness;
     final startY = wallThickness;
     final endY = height - wallThickness;
+
+    if (!isStore2) {
+      final paintLight = Paint()..color = AppTheme.floorTileLight;
+      final paintDark = Paint()..color = AppTheme.floorTileDark;
+      final groutPaint = Paint()
+        ..color = const Color(0x1A000000)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.0;
+
+      int row = 0;
+      for (double y = startY; y < endY; y += tileSize) {
+        int col = 0;
+        final h = (y + tileSize > endY) ? (endY - y) : tileSize;
+        for (double x = startX; x < endX; x += tileSize) {
+          final w = (x + tileSize > endX) ? (endX - x) : tileSize;
+          final isEven = (row + col) % 2 == 0;
+          final rect = Rect.fromLTWH(x, y, w, h);
+
+          canvas.drawRect(rect, isEven ? paintLight : paintDark);
+          canvas.drawRect(rect, groutPaint);
+          col++;
+        }
+        row++;
+      }
+      return;
+    }
+
+    // Store 2: Multi-Room Burger Please! Aesthetic
+    // 1. Kitchen Area (y < 360): Commercial stainless-steel checkerboard
+    // 2. Main Dining Hall (x < 680, y >= 360): Cozy terracotta/wood tiles
+    // 3. VIP Lounge (x >= 680, 360 <= y <= 1020): Luxury Crimson Red Carpet
+    const kitchenDividerY = 360.0;
+    const vipDividerX = 680.0;
+    const vipBottomY = 1020.0;
+
+    final groutPaint = Paint()
+      ..color = const Color(0x1A000000)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.0;
 
     int row = 0;
     for (double y = startY; y < endY; y += tileSize) {
@@ -1887,12 +2003,96 @@ class SpriteRenderer {
         final isEven = (row + col) % 2 == 0;
         final rect = Rect.fromLTWH(x, y, w, h);
 
-        canvas.drawRect(rect, isEven ? paintLight : paintDark);
+        if (y < kitchenDividerY) {
+          canvas.drawRect(
+            rect,
+            Paint()
+              ..color = isEven
+                  ? const Color(0xFFECEFF1)
+                  : const Color(0xFFCFD8DC),
+          );
+        } else {
+          canvas.drawRect(
+            rect,
+            Paint()
+              ..color = isEven
+                  ? const Color(0xFFE8C39E)
+                  : const Color(0xFFD9AE82),
+          );
+        }
         canvas.drawRect(rect, groutPaint);
         col++;
       }
       row++;
     }
+
+    // Stainless Steel Kitchen Divider Strip
+    canvas.drawRect(
+      Rect.fromLTWH(startX, kitchenDividerY - 4, endX - startX, 8),
+      Paint()..color = const Color(0xFF90A4AE),
+    );
+
+    // VIP Lounge Luxury Red Carpet (East Wing)
+    final vipRect = RRect.fromRectAndRadius(
+      Rect.fromLTWH(
+        vipDividerX + 12,
+        kitchenDividerY + 18,
+        endX - vipDividerX - 24,
+        vipBottomY - kitchenDividerY - 30,
+      ),
+      const Radius.circular(18),
+    );
+    canvas.drawRRect(vipRect, Paint()..color = const Color(0xFF8E1B24));
+    canvas.drawRRect(
+      vipRect,
+      Paint()
+        ..color = AppTheme.goldYellow
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 3.5,
+    );
+
+    // Golden Stanchion Rope Divider along x = vipDividerX (with central doorway gap)
+    final postPaint = Paint()..color = AppTheme.goldYellow;
+    final ropePaint = Paint()
+      ..color = const Color(0xFFD32F2F)
+      ..strokeWidth = 4.0
+      ..style = PaintingStyle.stroke;
+
+    // Top stanchion segment (y: 380 -> 500)
+    canvas.drawLine(
+      const Offset(vipDividerX, 385),
+      const Offset(vipDividerX, 495),
+      ropePaint,
+    );
+    canvas.drawCircle(const Offset(vipDividerX, 385), 7, postPaint);
+    canvas.drawCircle(const Offset(vipDividerX, 495), 7, postPaint);
+
+    // Bottom stanchion segment (y: 680 -> 995)
+    canvas.drawLine(
+      const Offset(vipDividerX, 685),
+      const Offset(vipDividerX, 995),
+      ropePaint,
+    );
+    canvas.drawCircle(const Offset(vipDividerX, 685), 7, postPaint);
+    canvas.drawCircle(const Offset(vipDividerX, 995), 7, postPaint);
+
+    // VIP Lounge Floor Crest Label
+    final vipLabel = TextPainter(
+      text: const TextSpan(
+        text: '👑 VIP LOUNGE',
+        style: TextStyle(
+          color: AppTheme.goldYellow,
+          fontWeight: FontWeight.w900,
+          fontSize: 13,
+          letterSpacing: 1.5,
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    vipLabel.paint(
+      canvas,
+      Offset(vipDividerX + (endX - vipDividerX) / 2 - vipLabel.width / 2, 396),
+    );
   }
 
   /// Draws the 3D-styled boundary walls of the Dhaba with entrance opening at the bottom.
@@ -2998,7 +3198,11 @@ class SpriteRenderer {
 
   /// Draws an unlocked wooden Dhaba dining table with chairs, customer meal,
   /// dirty trays, cash tips, and clean indicators.
-  static void drawDiningTable(Canvas canvas, DiningTable table) {
+  static void drawDiningTable(
+    Canvas canvas,
+    DiningTable table, {
+    bool isStore2 = false,
+  }) {
     if (!table.isUnlocked) return;
 
     final left = table.position.x - table.width / 2;
@@ -3040,12 +3244,17 @@ class SpriteRenderer {
       shadowPaint,
     );
 
-    // Wooden Table Top (Mahogany / Rich Teak)
-    final woodPaint = Paint()..color = const Color(0xFF5D4037);
+    // Wooden Table Top (Mahogany / Golden VIP Trim for VIP Lounge tables)
+    final woodPaint = Paint()
+      ..color = table.isVipTable
+          ? const Color(0xFF4A148C)
+          : const Color(0xFF5D4037);
     final borderPaint = Paint()
-      ..color = const Color(0xFF3E2723)
+      ..color = table.isVipTable
+          ? AppTheme.goldYellow
+          : const Color(0xFF3E2723)
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.0;
+      ..strokeWidth = table.isVipTable ? 2.8 : 2.0;
 
     final tableRRect = RRect.fromRectAndRadius(
       Rect.fromLTWH(left, top, table.width, table.height),
@@ -3118,16 +3327,24 @@ class SpriteRenderer {
         canvas.save();
         canvas.translate(surfaceX, surfaceY);
         if (seat.mealHasParatha && !seat.mealHasChai) {
-          _drawParathaPlate(canvas, 0.65);
+          if (isStore2) {
+            _drawBurger(canvas, 0.65);
+          } else {
+            _drawParathaPlate(canvas, 0.65);
+          }
         } else if (seat.mealHasParatha && seat.mealHasChai) {
-          // Mixed meal on table: draw cup and plate side by side
+          // Mixed meal on table: draw cup and plate/burger side by side
           canvas.save();
           canvas.translate(-7, 0);
           _drawChaiCup(canvas, 0.50);
           canvas.restore();
           canvas.save();
           canvas.translate(7, 0);
-          _drawParathaPlate(canvas, 0.50);
+          if (isStore2) {
+            _drawBurger(canvas, 0.50);
+          } else {
+            _drawParathaPlate(canvas, 0.50);
+          }
           canvas.restore();
         } else {
           _drawChaiCup(canvas, 0.65);
@@ -3596,6 +3813,8 @@ class SpriteRenderer {
       final item = staff.carriedItems[i];
       if (item == ItemType.dirtyTray) {
         _drawCarriedDirtyTray(canvas);
+      } else if (item == ItemType.burger) {
+        _drawBurger(canvas, 0.85);
       } else if (item == ItemType.paratha) {
         _drawCarriedParatha(canvas);
       } else {

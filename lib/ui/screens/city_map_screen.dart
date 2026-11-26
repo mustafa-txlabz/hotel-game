@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import '../../core/number_format.dart';
 import '../../core/theme.dart';
 import '../../data/city_shops_catalog.dart';
+import '../../services/ads_service.dart';
 import '../../state/game_controller.dart';
 import '../game/game_viewport.dart';
 import '../widgets/banner_ad_widget.dart';
@@ -79,7 +80,9 @@ class _CityMapScreenState extends State<CityMapScreen> {
       builder: (ctx) => _ShopPreviewSheet(
         shop: shop,
         controller: controller,
-        onEnterPlayableShop: () {
+        onEnterPlayableShop: () async {
+          await controller.switchStore(shop.id);
+          if (!ctx.mounted || !context.mounted) return;
           Navigator.of(ctx).pop();
           Navigator.of(context).pushReplacement(
             PageRouteBuilder(
@@ -306,9 +309,9 @@ class _CityMapScreenState extends State<CityMapScreen> {
                                 width: 1,
                               ),
                             ),
-                            child: const Text(
-                              '1/10 OPEN',
-                              style: TextStyle(
+                            child: Text(
+                              '${controller.isStoreUnlocked('store_2') ? 2 : 1}/10 OPEN',
+                              style: const TextStyle(
                                 color: Color(0xFF00E676),
                                 fontWeight: FontWeight.w900,
                                 fontSize: 10,
@@ -391,10 +394,14 @@ class _ShopBuildingCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isPlayable = shop.isPlayable;
+    final isUnlockedPlayable =
+        shop.isPlayable && controller.isStoreUnlocked(shop.id);
+    final isCurrentActive =
+        controller.world.progressionConfig.storeId == shop.id;
+    final isPlayable = isUnlockedPlayable;
     final isSupermarket = shop.isSupermarket;
     final rep = controller.world.reputationPercent;
-    final isMastered = controller.world.isStoreMastered;
+    final isMastered = isCurrentActive && controller.world.isStoreMastered;
 
     return GestureDetector(
       onTap: onTap,
@@ -463,9 +470,11 @@ class _ShopBuildingCard extends StatelessWidget {
                   Text(
                     isPlayable
                         ? (isMastered ? '⭐ MASTERED' : '🟢 OPEN')
-                        : isSupermarket
-                            ? '👑 MEGA MALL'
-                            : '🔒 PREVIEW',
+                        : shop.isPlayable
+                            ? '🔒 LOCKED'
+                            : isSupermarket
+                                ? '👑 MEGA MALL'
+                                : '🔒 PREVIEW',
                     style: TextStyle(
                       color: isPlayable
                           ? const Color(0xFF69F0AE)
@@ -538,8 +547,8 @@ class _ShopBuildingCard extends StatelessWidget {
                     ],
                   ),
 
-                  // Live Reputation Progress for Playable Shop 1
-                  if (isPlayable) ...[
+                  // Live Reputation Progress for currently active playable shop
+                  if (isPlayable && isCurrentActive) ...[
                     const SizedBox(height: 7),
                     ClipRRect(
                       borderRadius: BorderRadius.circular(6),
@@ -817,7 +826,10 @@ class _ShopPreviewSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final world = controller.world;
-    final isPlayable = shop.isPlayable;
+    final isUnlockedPlayable =
+        shop.isPlayable && controller.isStoreUnlocked(shop.id);
+    final isCurrentActive = world.progressionConfig.storeId == shop.id;
+    final isPlayable = isUnlockedPlayable;
     final isSupermarket = shop.isSupermarket;
 
     return Container(
@@ -982,33 +994,52 @@ class _ShopPreviewSheet extends StatelessWidget {
               ),
               const SizedBox(height: 16),
 
-              // Playable Shop 1 Live Stats OR Locked Preview Banner
+              // Playable Shop Live Stats OR Locked Preview / Early Unlock Banner
               if (isPlayable) ...[
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: const Color(0xFFE0D7C6)),
+                if (isCurrentActive)
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: const Color(0xFFE0D7C6)),
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceAround,
+                      children: [
+                        _statColumn(
+                          '⭐ REPUTATION',
+                          '${world.reputationPercent.toStringAsFixed(0)}%',
+                        ),
+                        _statColumn(
+                          '💵 WALLET',
+                          '₹${GameNumberFormat.format(world.rupees)}',
+                        ),
+                        _statColumn(
+                          '💎 GEMS',
+                          '${world.gems}',
+                        ),
+                      ],
+                    ),
+                  )
+                else
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFE8F5E9),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: const Color(0xFF00C853)),
+                    ),
+                    child: const Text(
+                      '🟢 Store Unlocked! Independent wallet, Gems & multi-room layout await.',
+                      style: TextStyle(
+                        color: Color(0xFF1B5E20),
+                        fontWeight: FontWeight.w700,
+                        fontSize: 12,
+                      ),
+                    ),
                   ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceAround,
-                    children: [
-                      _statColumn(
-                        '⭐ REPUTATION',
-                        '${world.reputationPercent.toStringAsFixed(0)}%',
-                      ),
-                      _statColumn(
-                        '💵 WALLET',
-                        '₹${GameNumberFormat.format(world.rupees)}',
-                      ),
-                      _statColumn(
-                        '💎 GEMS',
-                        '${world.gems}',
-                      ),
-                    ],
-                  ),
-                ),
                 const SizedBox(height: 16),
                 SizedBox(
                   width: double.infinity,
@@ -1030,6 +1061,87 @@ class _ShopPreviewSheet extends StatelessWidget {
                       elevation: 4,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
+                  ),
+                ),
+              ] else if (shop.isPlayable) ...[
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFFF3E0),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: AppTheme.saffronOrange),
+                  ),
+                  child: const Row(
+                    children: [
+                      Text('🔒', style: TextStyle(fontSize: 22)),
+                      SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          'Master Shop #1 (100% Reputation) to unlock — OR watch an Ad for instant Early Access!',
+                          style: TextStyle(
+                            color: Color(0xFF5D4037),
+                            fontWeight: FontWeight.w700,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 14),
+                SizedBox(
+                  width: double.infinity,
+                  height: 48,
+                  child: ElevatedButton(
+                    onPressed: () {
+                      AdsService.instance.showRewardedAd(
+                        onUserEarnedReward: () async {
+                          await controller.unlockStore(shop.id);
+                          if (!context.mounted) return;
+                          Navigator.of(context).pop();
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                '🎉 ${shop.name} Unlocked! Tap TRAVEL & PLAY to enter!',
+                                style: const TextStyle(fontWeight: FontWeight.bold),
+                              ),
+                              backgroundColor: const Color(0xFF00C853),
+                              behavior: SnackBarBehavior.floating,
+                            ),
+                          );
+                        },
+                        onAdFailed: () {
+                          if (!context.mounted) return;
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text(
+                                'Video ad not ready. Please check your internet connection! 📶',
+                                style: TextStyle(fontWeight: FontWeight.bold),
+                              ),
+                              backgroundColor: AppTheme.chaiDarkBrown,
+                              behavior: SnackBarBehavior.floating,
+                            ),
+                          );
+                        },
+                      );
+                    },
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFFFF6D00),
+                      foregroundColor: Colors.white,
+                      elevation: 3,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
+                    child: const Text(
+                      '🎬 UNLOCK EARLY (WATCH AD)',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w900,
+                        fontSize: 14,
+                        letterSpacing: 0.6,
                       ),
                     ),
                   ),

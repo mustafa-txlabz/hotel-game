@@ -109,6 +109,19 @@ class SaveService {
       stores[storeId] = storeData;
       rootData['stores'] = stores;
 
+      // Track unlocked stores (auto-unlock Store 2 when Store 1 is mastered)
+      final unlocked = <String>{'store_1'};
+      if (rootData['unlockedStoreIds'] is List) {
+        for (final id in rootData['unlockedStoreIds'] as List) {
+          unlocked.add(id.toString());
+        }
+      }
+      if (storeId == 'store_1' &&
+          (world.isStoreMastered || world.reputationPercent >= 100.0)) {
+        unlocked.add('store_2');
+      }
+      rootData['unlockedStoreIds'] = unlocked.toList();
+
       final jsonStr = jsonEncode(rootData);
       return await prefs.setString(saveKey, jsonStr);
     } catch (e) {
@@ -283,6 +296,67 @@ class SaveService {
       return true;
     } catch (e) {
       return false;
+    }
+  }
+
+  /// Returns the set of unlocked store IDs (always includes 'store_1').
+  Future<Set<String>> loadUnlockedStoreIds() async {
+    await init();
+    final jsonStr = _prefs?.getString(saveKey);
+    final unlocked = <String>{'store_1'};
+    if (jsonStr == null || jsonStr.isEmpty) return unlocked;
+    try {
+      final rootData = jsonDecode(jsonStr) as Map<String, dynamic>;
+      if (rootData['unlockedStoreIds'] is List) {
+        for (final id in rootData['unlockedStoreIds'] as List) {
+          unlocked.add(id.toString());
+        }
+      }
+      final stores = rootData['stores'] as Map<String, dynamic>?;
+      final store1 = stores?['store_1'] as Map<String, dynamic>?;
+      if (store1 != null) {
+        final rep = (store1['reputationPercent'] as num?)?.toDouble() ?? 0.0;
+        if (rep >= 100.0) {
+          unlocked.add('store_2');
+        }
+      }
+    } catch (_) {}
+    return unlocked;
+  }
+
+  /// Explicitly unlocks a store ID and persists it.
+  Future<void> unlockStore(String storeId) async {
+    await init();
+    final prefs = _prefs;
+    if (prefs == null) return;
+    Map<String, dynamic> rootData = {};
+    final existingJson = prefs.getString(saveKey);
+    if (existingJson != null && existingJson.isNotEmpty) {
+      try {
+        rootData = jsonDecode(existingJson) as Map<String, dynamic>;
+      } catch (_) {}
+    }
+    final unlocked = <String>{'store_1'};
+    if (rootData['unlockedStoreIds'] is List) {
+      for (final id in rootData['unlockedStoreIds'] as List) {
+        unlocked.add(id.toString());
+      }
+    }
+    unlocked.add(storeId);
+    rootData['unlockedStoreIds'] = unlocked.toList();
+    await prefs.setString(saveKey, jsonEncode(rootData));
+  }
+
+  /// Loads the last active store ID (defaults to 'store_1').
+  Future<String> loadActiveStoreId() async {
+    await init();
+    final jsonStr = _prefs?.getString(saveKey);
+    if (jsonStr == null || jsonStr.isEmpty) return 'store_1';
+    try {
+      final rootData = jsonDecode(jsonStr) as Map<String, dynamic>;
+      return (rootData['activeStoreId'] as String?) ?? 'store_1';
+    } catch (_) {
+      return 'store_1';
     }
   }
 

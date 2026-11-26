@@ -129,6 +129,7 @@ class ParathaStation {
   final double pickupReach;
 
   // Cooking properties
+  final ItemType itemType;
   double cookTime;
   double cookTimer;
   int shelfCapacity;
@@ -142,6 +143,7 @@ class ParathaStation {
 
   ParathaStation({
     Vector2? position,
+    this.itemType = ItemType.paratha,
     this.width = 120.0,
     this.height = 70.0,
     this.isUnlocked = false,
@@ -518,6 +520,7 @@ class DiningTable {
   final double width;
   final double height;
   bool isUnlocked;
+  final bool isVipTable;
   final List<TableSeat> seats;
 
   DiningTable({
@@ -526,6 +529,7 @@ class DiningTable {
     this.width = 130.0,
     this.height = 68.0,
     this.isUnlocked = false,
+    this.isVipTable = false,
     bool isOccupied = false,
     bool hasDirtyTray = false,
     double cashTip = 0.0,

@@ -62,6 +62,7 @@ class CityShopsCatalog {
       specialtyItems: ['🍔 Bun Kabab', '🍟 Masala Fries', '🍗 Crispy Zinger'],
       accentColor: Color(0xFFE53935),
       roofColor: Color(0xFFB71C1C),
+      isPlayable: true,
     ),
     CityShopInfo(
       number: 3,

@@ -158,8 +158,12 @@ class GameWorld {
   void Function(VipCar car)? onVipCarCompleted;
   void Function(VipCar car)? onVipCarLeftUnhappy;
 
+  bool get isStore2 => progressionConfig.storeId == 'store_2';
+  ItemType get secondaryItemType =>
+      isStore2 ? ItemType.burger : ItemType.paratha;
+
   GameWorld({
-    this.worldWidth = 900.0,
+    double? worldWidth,
     this.worldHeight = 1200.0,
     this.wallThickness = 32.0,
     double initialRupees = 0.0,
@@ -180,7 +184,9 @@ class GameWorld {
     List<DiningTable>? tables,
     HRDesk? hr,
     List<StaffEntity>? staffMembers,
-  }) : progressionConfig = config ?? StoreProgressionConfig.store1,
+  }) : worldWidth =
+           worldWidth ?? (config?.storeId == 'store_2' ? 1040.0 : 900.0),
+       progressionConfig = config ?? StoreProgressionConfig.store1,
        gems = initialGems,
        _reputationPercent = initialReputationPercent,
        isReputationLocked100 = initialReputationLocked100,
@@ -191,7 +197,13 @@ class GameWorld {
        chaiStation = station ?? ChaiStation(position: Vector2(260.0, 260.0)),
        parathaStation =
            parathaStation ??
-           ParathaStation(position: Vector2(510.0, 260.0), isUnlocked: false),
+           ParathaStation(
+             position: Vector2(510.0, 260.0),
+             itemType: (config?.storeId == 'store_2')
+                 ? ItemType.burger
+                 : ItemType.paratha,
+             isUnlocked: false,
+           ),
        counter =
            servingCounter ?? ServingCounter(position: Vector2(450.0, 720.0)),
        trashBin = trash ?? TrashBin(position: Vector2(100.0, 460.0)),
@@ -210,18 +222,43 @@ class GameWorld {
        lifetimeRupees = initialRupees,
        diningTables =
            tables ??
-           [
-             DiningTable(
-               id: 1,
-               position: Vector2(200.0, 950.0),
-               isUnlocked: false,
-             ),
-             DiningTable(
-               id: 2,
-               position: Vector2(700.0, 950.0),
-               isUnlocked: false,
-             ),
-           ],
+           (config?.storeId == 'store_2'
+               ? [
+                   DiningTable(
+                     id: 1,
+                     position: Vector2(200.0, 950.0),
+                     isUnlocked: false,
+                   ),
+                   DiningTable(
+                     id: 2,
+                     position: Vector2(500.0, 950.0),
+                     isUnlocked: false,
+                   ),
+                   DiningTable(
+                     id: 3,
+                     position: Vector2(860.0, 560.0),
+                     isUnlocked: false,
+                     isVipTable: true,
+                   ),
+                   DiningTable(
+                     id: 4,
+                     position: Vector2(860.0, 820.0),
+                     isUnlocked: false,
+                     isVipTable: true,
+                   ),
+                 ]
+               : [
+                   DiningTable(
+                     id: 1,
+                     position: Vector2(200.0, 950.0),
+                     isUnlocked: false,
+                   ),
+                   DiningTable(
+                     id: 2,
+                     position: Vector2(700.0, 950.0),
+                     isUnlocked: false,
+                   ),
+                 ]),
        groundPads = pads ?? [],
        hrDesk = hr ?? HRDesk(position: Vector2(750.0, 260.0)),
        staff = staffMembers ?? [],
@@ -240,8 +277,9 @@ class GameWorld {
     // Configure initial customer spawn interval based on current reputation
     _updateSpawnInterval();
 
-    // Bind tables to customer system for dine-in seating
+    // Bind tables and secondary item type to customer system
     customerSystem.diningTables = diningTables;
+    customerSystem.secondaryItemType = secondaryItemType;
 
     // Forward customer served events to sound/haptic callback and reputation
     customerSystem.onCustomerServed = (customer, item) {
@@ -273,9 +311,10 @@ class GameWorld {
           text: '-Rs ${refundAmount.toInt()} 💸',
         ),
       );
+      final secIcon = isStore2 ? '🍔💥' : '🫓💥';
       final foodIcon = customer.isMixed
-          ? '☕🫓💥'
-          : (customer.hasParatha ? '🫓💥' : '☕💥');
+          ? '☕$secIcon'
+          : (customer.hasParatha ? secIcon : '☕💥');
       floatingTexts.add(
         FloatingTextEntity(
           position: Vector2(customer.position.x, customer.position.y - 65.0),
@@ -315,11 +354,14 @@ class GameWorld {
         },
       );
 
+      final secondaryPadTitle =
+          progressionConfig.storeId == 'store_2' ? 'BURGER GRILL' : 'PARATHA TAWA';
+
       final parathaPad = GroundPad(
         id: 'paratha_station_pad',
         type: PadType.machineUpgrade,
         position: Vector2(615.0, 260.0),
-        title: 'PARATHA TAWA',
+        title: secondaryPadTitle,
         totalCost: GameBalance.parathaUnlockCost,
         currentLevel: 0,
         maxLevel: 5,
@@ -340,7 +382,7 @@ class GameWorld {
           }
         },
         titleForLevel: (targetLevel) =>
-            targetLevel == 1 ? 'PARATHA TAWA' : 'UPGRADE L$targetLevel',
+            targetLevel == 1 ? secondaryPadTitle : 'UPGRADE L$targetLevel',
         onLevelUp: (newLevel) {
           if (newLevel == 1) {
             this.parathaStation.isUnlocked = true;
@@ -387,7 +429,9 @@ class GameWorld {
       final table2Pad = GroundPad(
         id: 'table_2_unlock',
         type: PadType.floorUnlock,
-        position: Vector2(700.0, 950.0),
+        position: diningTables.length > 1
+            ? diningTables[1].position.copy()
+            : Vector2(700.0, 950.0),
         title: 'TABLE 2',
         totalCost: 120.0,
         onUnlocked: () {
@@ -399,6 +443,33 @@ class GameWorld {
       );
 
       groundPads.addAll([kettlePad, parathaPad, cashierPad, helperPad, table1Pad, table2Pad]);
+
+      if (progressionConfig.storeId == 'store_2' && diningTables.length >= 4) {
+        groundPads.addAll([
+          GroundPad(
+            id: 'table_3_unlock',
+            type: PadType.floorUnlock,
+            position: diningTables[2].position.copy(),
+            title: 'VIP TABLE 1',
+            totalCost: 180.0,
+            onUnlocked: () {
+              diningTables[2].isUnlocked = true;
+              checkMissions();
+            },
+          ),
+          GroundPad(
+            id: 'table_4_unlock',
+            type: PadType.floorUnlock,
+            position: diningTables[3].position.copy(),
+            title: 'VIP TABLE 2',
+            totalCost: 240.0,
+            onUnlocked: () {
+              diningTables[3].isUnlocked = true;
+              checkMissions();
+            },
+          ),
+        ]);
+      }
     }
   }
 
@@ -763,8 +834,8 @@ class GameWorld {
 
     if (parathaStation.isInsidePickupZone(player.position)) {
       if (parathaStation.tryTakeParatha()) {
-        player.addItem(ItemType.paratha);
-        onItemPickedUp?.call(ItemType.paratha);
+        player.addItem(secondaryItemType);
+        onItemPickedUp?.call(secondaryItemType);
       }
     }
   }
@@ -1427,9 +1498,9 @@ class GameWorld {
       return;
     }
 
-    // 4. Counter needs restocking: fetch chai from Kettle or paratha from Tawa!
+    // 4. Counter needs restocking: fetch chai from Kettle or secondary food (Paratha/Burger)!
     final chaiCount = counter.foodTowers.firstWhere((t) => t.itemType == ItemType.chai, orElse: () => CounterItemTower(itemType: ItemType.chai, count: 0)).count;
-    final parathaCount = counter.foodTowers.firstWhere((t) => t.itemType == ItemType.paratha, orElse: () => CounterItemTower(itemType: ItemType.paratha, count: 0)).count;
+    final parathaCount = counter.foodTowers.firstWhere((t) => t.itemType == secondaryItemType, orElse: () => CounterItemTower(itemType: secondaryItemType, count: 0)).count;
 
     final canRestockChai = counter.hasFoodRoom && chaiStation.shelfCount > 0;
     final canRestockParatha = parathaStation.isUnlocked && counter.hasFoodRoom && parathaStation.shelfCount > 0;
@@ -1446,8 +1517,8 @@ class GameWorld {
       if (parathaStation.isInsidePickupZone(helper.position)) {
         while (!helper.isFull && parathaStation.shelfCount > 0) {
           parathaStation.shelfCount--;
-          helper.addItem(ItemType.paratha);
-          onItemPickedUp?.call(ItemType.paratha);
+          helper.addItem(secondaryItemType);
+          onItemPickedUp?.call(secondaryItemType);
         }
         if (helper.carriedCount > 0) {
           helper.taskState = HelperTaskState.deliveringChai;
@@ -1708,7 +1779,8 @@ class GameWorld {
     for (int i = items.length - 1; i >= 0; i--) {
       final item = items[i];
       if ((item == ItemType.chai && car.remainingChai > 0) ||
-          (item == ItemType.paratha && car.remainingParatha > 0)) {
+          ((item == ItemType.paratha || item == ItemType.burger) &&
+              car.remainingParatha > 0)) {
         items.removeAt(i);
         car.receiveItem(item);
         onTransferred();
@@ -1717,7 +1789,9 @@ class GameWorld {
         floatingTexts.add(
           FloatingTextEntity(
             position: Vector2(car.position.x, car.position.y - 40.0),
-            text: item == ItemType.chai ? '+☕ VIP LOAD' : '+🫓 VIP LOAD',
+            text: item == ItemType.chai
+                ? '+☕ VIP LOAD'
+                : (item == ItemType.burger ? '+🍔 VIP LOAD' : '+🫓 VIP LOAD'),
           ),
         );
 
