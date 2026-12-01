@@ -3,7 +3,7 @@ import 'dart:math' as math;
 import '../data/balance.dart';
 import 'entities.dart';
 
-enum ItemType { chai, paratha, burger, samosa, dirtyTray }
+enum ItemType { chai, paratha, burger, fries, pizza, samosa, dirtyTray }
 
 /// Kitchen Chai Brewing Kettle station producing hot chai cups onto an output shelf.
 class ChaiStation {
@@ -16,8 +16,9 @@ class ChaiStation {
   final double pickupZoneRadius;
   final double pickupReach;
 
-  // Brewing properties
-  double brewTime; // Seconds per cup
+  // Brewing / primary cooking properties
+  final ItemType itemType;
+  double brewTime; // Seconds per item
   double brewTimer;
   int shelfCapacity;
   int shelfCount;
@@ -30,6 +31,7 @@ class ChaiStation {
 
   ChaiStation({
     Vector2? position,
+    this.itemType = ItemType.chai,
     this.width = 130.0,
     this.height = 70.0,
     this.brewTime = 1.0,
@@ -129,6 +131,8 @@ class ParathaStation {
   final double pickupReach;
 
   // Cooking properties
+  final String id;
+  final String label;
   final ItemType itemType;
   double cookTime;
   double cookTimer;
@@ -143,6 +147,8 @@ class ParathaStation {
 
   ParathaStation({
     Vector2? position,
+    this.id = 'paratha_station',
+    this.label = 'TAWA PARATHA',
     this.itemType = ItemType.paratha,
     this.width = 120.0,
     this.height = 70.0,
@@ -256,6 +262,7 @@ class ServingCounter {
   final Vector2 position;
   final double width;
   final double height;
+  bool isUnlocked;
 
   // 1. Left Section: Food Deposit
   final Vector2 foodDepositZoneCenter;
@@ -284,11 +291,13 @@ class ServingCounter {
     Vector2? position,
     this.width = 300.0,
     this.height = 56.0,
+    this.isUnlocked = true,
     this.depositInterval = 0.14,
     this.serviceInterval = 0.0,
     this.cashCollectInterval = 0.08,
     this.maxColumns = 3,
     this.maxPerTower = 10,
+    List<CounterItemTower>? initialTowers,
   }) : position = position ?? Vector2(450.0, 720.0),
        // Food deposit is behind the left portion of the counter
        foodDepositZoneCenter = Vector2(
@@ -296,7 +305,7 @@ class ServingCounter {
          (position?.y ?? 720.0) - 52.0,
        ),
        foodDepositZoneRadius = 46.0,
-       foodTowers = [CounterItemTower(itemType: ItemType.chai, count: 0)],
+       foodTowers = initialTowers ?? [CounterItemTower(itemType: ItemType.chai, count: 0)],
        depositTimer = 0.0,
 
        // Cashier station is strictly behind the center of the counter
@@ -341,13 +350,13 @@ class ServingCounter {
   /// left flank, and bottom (front), stopping strictly before the center cashier zone.
   /// Hard partition: pos.x <= 396.0 (Cashier starts at >= 406.0)
   bool isInsideFoodDepositZone(Vector2 pos) {
-    if (pos.x > 396.0) return false;
+    final rightBound = position.x - 54.0;
+    if (pos.x > rightBound) return false;
 
-    final counterLeft = position.x - width / 2; // 300.0
-    final leftBound = counterLeft - 35.0; // 265.0
-    final rightBound = position.x - 54.0; // 396.0
-    final topBound = position.y - height / 2 - 32.0; // 660.0
-    final bottomBound = position.y + height / 2 + 32.0; // 780.0
+    final counterLeft = position.x - width / 2;
+    final leftBound = counterLeft - 35.0;
+    final topBound = position.y - height / 2 - 32.0;
+    final bottomBound = position.y + height / 2 + 32.0;
 
     return pos.x >= leftBound &&
         pos.x <= rightBound &&
@@ -356,22 +365,20 @@ class ServingCounter {
   }
 
   /// Cashier station: comfortable enlarged circle strictly centered behind the counter.
-  /// Radius 44px from (450, 668) covers x in [406, 494].
   bool isInsideCashierZone(Vector2 pos) {
     return pos.distanceTo(cashierZoneCenter) <= cashierZoneRadius;
   }
 
   /// Cash collection: compact wrap around the right section of counter on top (behind),
   /// right flank, and bottom (front), stopping strictly before the center cashier zone.
-  /// Hard partition: pos.x >= 504.0 (Cashier ends at <= 494.0)
   bool isInsideCashCollectionZone(Vector2 pos) {
-    if (pos.x < 504.0) return false;
+    final leftBound = position.x + 54.0;
+    if (pos.x < leftBound) return false;
 
-    final counterRight = position.x + width / 2; // 600.0
-    final leftBound = position.x + 54.0; // 504.0
-    final rightBound = counterRight + 35.0; // 635.0
-    final topBound = position.y - height / 2 - 32.0; // 660.0
-    final bottomBound = position.y + height / 2 + 32.0; // 780.0
+    final counterRight = position.x + width / 2;
+    final rightBound = counterRight + 35.0;
+    final topBound = position.y - height / 2 - 32.0;
+    final bottomBound = position.y + height / 2 + 32.0;
 
     return pos.x >= leftBound &&
         pos.x <= rightBound &&

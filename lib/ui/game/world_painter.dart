@@ -84,10 +84,16 @@ class WorldPainter extends CustomPainter {
       world.doorOpenFactor,
     );
 
-    // 6. Draw Stations (Chai Kettle, Paratha Tawa, Serving Counter, Trash Bin)
+    // 6. Draw Stations (Primary, Secondary, Extra Fast Food Stations, Counters, Trash Bin)
     SpriteRenderer.drawChaiStation(canvas, world.chaiStation);
     SpriteRenderer.drawParathaStation(canvas, world.parathaStation);
+    for (final s in world.extraStations) {
+      SpriteRenderer.drawParathaStation(canvas, s);
+    }
     SpriteRenderer.drawServingCounter(canvas, world.counter);
+    if (world.counter2 != null && world.counter2!.isUnlocked) {
+      SpriteRenderer.drawServingCounter(canvas, world.counter2!);
+    }
     SpriteRenderer.drawTrashBin(canvas, world.trashBin);
 
     // 7. Draw Ground Cash Bundles

@@ -63,6 +63,10 @@ class StoreProgressionConfig {
   /// - 50%-100% Rep:   2.0s
   double calculateSpawnInterval(double reputationPercent) {
     final r = reputationPercent.clamp(0.0, 100.0);
+    if (storeId == 'store_2') {
+      // Fast Food Rush: scales aggressively from 2.6s (0%) down to 0.9s (100% Rep)
+      return baseSpawnInterval - (r / 100.0) * (baseSpawnInterval - minSpawnInterval);
+    }
     if (r <= 50.0) {
       return 6.0 - (r / 50.0) * 2.0;
     } else {
@@ -132,16 +136,16 @@ class StoreProgressionConfig {
     ],
   );
 
-  /// Store 2: Desi Fast Food Corner (City Food Street - Multi-Room & Burgers)
+  /// Store 2: Desi Fast Food Corner (High-Rush Multi-Room Fast Food: Burgers, Fries, Pizza)
   static const StoreProgressionConfig store2 = StoreProgressionConfig(
     storeId: 'store_2',
     storeName: 'Desi Fast Food Corner',
     customerReputationDelta: 0.15,
     sadCustomerReputationDelta: -0.2,
     upgradeReputationDelta: 0.0,
-    baseSpawnInterval: 3.2,
-    minSpawnInterval: 1.5,
-    queueCapacity: 10,
+    baseSpawnInterval: 2.6,
+    minSpawnInterval: 0.9,
+    queueCapacity: 12,
     goals: [
       StoreGoal(
         id: 'hire_cashier',
@@ -169,19 +173,19 @@ class StoreProgressionConfig {
       ),
       StoreGoal(
         id: 'unlock_paratha',
-        title: 'Unlock Burger Grill',
-        description: 'Fire up sizzling Bun Kababs & Burgers',
+        title: 'Unlock Masala Fries',
+        description: 'Fire up crispy Masala Fries Fryer',
         type: GoalType.unlockParatha,
         targetValue: 1,
-        icon: '🍔',
+        icon: '🍟',
       ),
       StoreGoal(
         id: 'upgrade_kettle_5',
-        title: 'Master Beverage Kettle',
-        description: 'Upgrade drink station to Level 5 (MAX)',
+        title: 'Master Burger Grill #1',
+        description: 'Upgrade main Burger Grill to Level 5 (MAX)',
         type: GoalType.upgradeKettle,
         targetValue: 5,
-        icon: '☕',
+        icon: '🍔',
       ),
       StoreGoal(
         id: 'reach_reputation_100',

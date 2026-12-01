@@ -31,6 +31,8 @@ class CustomerEntity {
   int receivedChai;
   int desiredParatha;
   int receivedParatha;
+  int desiredTertiary;
+  int receivedTertiary;
 
   // Background patience timer (only counts down when at front of queue without cashier)
   final double patienceTime;
@@ -66,6 +68,7 @@ class CustomerEntity {
     this.radius = 18.0,
     int? desiredChai,
     int? desiredParatha,
+    this.desiredTertiary = 0,
     ItemType desiredItem = ItemType.chai,
     int desiredCount = 1,
     this.patienceTime = GameBalance.customerPatienceTime,
@@ -87,29 +90,38 @@ class CustomerEntity {
        isAtFrontOfQueue = false,
        receivedChai = 0,
        receivedParatha = 0,
+       receivedTertiary = 0,
        desiredChai = desiredChai ?? (desiredItem == ItemType.paratha ? 0 : desiredCount),
        desiredParatha = desiredParatha ?? (desiredItem == ItemType.paratha ? desiredCount : 0);
 
-  int get desiredCount => desiredChai + desiredParatha;
-  int get receivedCount => receivedChai + receivedParatha;
+  int get desiredCount => desiredChai + desiredParatha + desiredTertiary;
+  int get receivedCount => receivedChai + receivedParatha + receivedTertiary;
   bool get isOrderComplete =>
-      receivedChai >= desiredChai && receivedParatha >= desiredParatha;
+      receivedChai >= desiredChai &&
+      receivedParatha >= desiredParatha &&
+      receivedTertiary >= desiredTertiary;
 
   bool get hasChai => desiredChai > 0;
   bool get hasParatha => desiredParatha > 0;
-  bool get isMixed => hasChai && hasParatha;
+  bool get hasTertiary => desiredTertiary > 0;
+  bool get isMixed =>
+      (hasChai ? 1 : 0) + (hasParatha ? 1 : 0) + (hasTertiary ? 1 : 0) >= 2;
 
   int get remainingChai => math.max(0, desiredChai - receivedChai);
   int get remainingParatha => math.max(0, desiredParatha - receivedParatha);
+  int get remainingTertiary => math.max(0, desiredTertiary - receivedTertiary);
 
   ItemType get desiredItem {
     if (remainingChai > 0) return ItemType.chai;
     if (remainingParatha > 0) return ItemType.paratha;
+    if (remainingTertiary > 0) return ItemType.pizza;
     return ItemType.chai;
   }
 
   void receiveItem(ItemType item) {
-    if (item == ItemType.paratha || item == ItemType.burger) {
+    if (item == ItemType.pizza) {
+      receivedTertiary++;
+    } else if (item == ItemType.paratha || item == ItemType.fries) {
       receivedParatha++;
     } else {
       receivedChai++;
@@ -258,7 +270,11 @@ class CustomerSystem {
   double spawnTimer;
   int nextCustomerId;
   bool Function()? canOrderParatha;
+  bool Function()? canOrderTertiary;
+  ItemType primaryItemType = ItemType.chai;
   ItemType secondaryItemType = ItemType.paratha;
+  ItemType? tertiaryItemType;
+  CustomerQueue? queue2;
 
   // Event callbacks
   void Function(CustomerEntity, ItemType)? onCustomerServed;
@@ -307,16 +323,19 @@ class CustomerSystem {
 
   /// Spawns a new customer on the sidewalk footpath (left or right side) and enqueues them.
   CustomerEntity? spawnCustomer({
-    ItemType item = ItemType.chai,
+    ItemType? item,
     int count = 1,
     int? desiredChai,
     int? desiredParatha,
+    int desiredTertiary = 0,
+    CustomerQueue? targetQueue,
   }) {
-    if (queue.isFull) return null;
+    final q = targetQueue ?? queue;
+    if (q.isFull) return null;
 
-    final slotTarget = queue.getSlotPosition(queue.count);
+    final slotTarget = q.getSlotPosition(q.count);
     final isLeft = (nextCustomerId % 2 == 0);
-    final sidewalkSpawnX = isLeft ? -50.0 : 950.0;
+    final sidewalkSpawnX = isLeft ? -50.0 : (entrancePosition.x * 2 + 50.0);
 
     final startPos = entrancePosition.y >= 1200.0
         ? Vector2(sidewalkSpawnX, entrancePosition.y)
@@ -326,15 +345,16 @@ class CustomerSystem {
       id: nextCustomerId++,
       startPosition: startPos,
       targetPosition: slotTarget,
-      desiredItem: item,
+      desiredItem: item ?? primaryItemType,
       desiredCount: count,
       desiredChai: desiredChai,
       desiredParatha: desiredParatha,
+      desiredTertiary: desiredTertiary,
       variant: (nextCustomerId) % 4,
     );
 
     activeCustomers.add(customer);
-    queue.enqueue(customer);
+    q.enqueue(customer);
     onCustomerSpawned?.call(customer);
     return customer;
   }
@@ -365,42 +385,78 @@ class CustomerSystem {
   }
 
   /// Main simulation tick for Customer AI.
-  void update(double dt, ServingCounter counter) {
+  void update(double dt, ServingCounter counter, {ServingCounter? counter2}) {
     if (dt <= 0.0) return;
+
+    // Pick shortest available queue when Dual Counter is unlocked
+    final useQueue2 = queue2 != null &&
+        counter2 != null &&
+        counter2.isUnlocked &&
+        !queue2!.isFull &&
+        (queue.isFull || queue2!.count < queue.count);
+    final spawnTargetQueue = useQueue2 ? queue2! : queue;
 
     // 1. Spawning
     spawnTimer += dt;
-    if (!queue.isFull) {
+    if (!spawnTargetQueue.isFull) {
       if (spawnTimer >= spawnInterval) {
         spawnTimer = 0.0;
-        final allowParatha = canOrderParatha?.call() ?? false;
-        if (!allowParatha) {
+        final allowSecondary = canOrderParatha?.call() ?? false;
+        final allowTertiary =
+            tertiaryItemType != null && (canOrderTertiary?.call() ?? false);
+
+        if (!allowSecondary && !allowTertiary) {
           final orderCount = _determineOrderCount();
-          spawnCustomer(item: ItemType.chai, count: orderCount);
+          spawnCustomer(
+            item: primaryItemType,
+            count: orderCount,
+            targetQueue: spawnTargetQueue,
+          );
         } else {
           final rng = math.Random().nextDouble();
-          if (rng < 0.40) {
-            // 40%: Chai only (1 to 10 cups)
+          if (rng < 0.35) {
+            // Primary only (Chai in Store 1, Burger in Store 2)
             final orderCount = _determineOrderCount();
-            spawnCustomer(desiredChai: orderCount, desiredParatha: 0);
-          } else if (rng < 0.70) {
-            // 30%: Paratha only (1 to 6 parathas)
+            spawnCustomer(
+              desiredChai: orderCount,
+              desiredParatha: 0,
+              targetQueue: spawnTargetQueue,
+            );
+          } else if (rng < 0.65 && allowSecondary) {
+            // Secondary only (Paratha in Store 1, Fries in Store 2)
             final pCount = (math.Random().nextDouble() < 0.70)
                 ? 1 + math.Random().nextInt(3)
                 : 4 + math.Random().nextInt(3);
-            spawnCustomer(desiredChai: 0, desiredParatha: pCount);
+            spawnCustomer(
+              desiredChai: 0,
+              desiredParatha: pCount,
+              targetQueue: spawnTargetQueue,
+            );
+          } else if (allowTertiary && rng < 0.82) {
+            // Tertiary only (Pizza in Store 2)
+            final tCount = 1 + math.Random().nextInt(2);
+            spawnCustomer(
+              desiredChai: 0,
+              desiredParatha: 0,
+              desiredTertiary: tCount,
+              targetQueue: spawnTargetQueue,
+            );
           } else {
-            // 30%: Mixed Combo! (Chai + Paratha)
+            // Mixed Combo!
             final isDineIn = math.Random().nextDouble() < 0.75;
-            if (isDineIn) {
-              final c = 1 + math.Random().nextInt(3);
-              final p = 1 + math.Random().nextInt(3);
-              spawnCustomer(desiredChai: c, desiredParatha: p);
-            } else {
-              final c = 2 + math.Random().nextInt(4);
-              final p = 1 + math.Random().nextInt(4);
-              spawnCustomer(desiredChai: c, desiredParatha: p);
-            }
+            final c = isDineIn
+                ? 1 + math.Random().nextInt(2)
+                : 2 + math.Random().nextInt(3);
+            final p = allowSecondary
+                ? (isDineIn ? 1 + math.Random().nextInt(2) : 1 + math.Random().nextInt(3))
+                : 0;
+            final t = allowTertiary ? 1 : 0;
+            spawnCustomer(
+              desiredChai: c,
+              desiredParatha: p,
+              desiredTertiary: t,
+              targetQueue: spawnTargetQueue,
+            );
           }
         }
       }
@@ -499,112 +555,10 @@ class CustomerSystem {
       c.isAtFrontOfQueue = false;
     }
 
-    // 3. Service transaction & patience check at head of queue
-    final headCustomer = queue.head;
-    if (headCustomer != null) {
-      final slot0Pos = queue.getSlotPosition(0);
-      final isAtFront = headCustomer.position.distanceTo(slot0Pos) < 22.0;
-
-      if (isAtFront && !headCustomer.isLeaving) {
-        headCustomer.isAtFrontOfQueue = true;
-
-        bool wasServed = false;
-        if (counter.isCashierPresent && counter.totalFoodCount > 0) {
-          // Customer arrives at counter: start cashier service preparation
-          if (headCustomer.state != CustomerState.beingServed) {
-            headCustomer.state = CustomerState.beingServed;
-            counter.triggerService();
-          }
-
-          if (counter.canServe()) {
-            ItemType? toServe;
-            if (headCustomer.remainingChai > 0 && counter.hasFoodItem(ItemType.chai)) {
-              toServe = ItemType.chai;
-            } else if (headCustomer.remainingParatha > 0 &&
-                counter.hasFoodItem(secondaryItemType)) {
-              toServe = secondaryItemType;
-            }
-
-            if (toServe != null) {
-              final served = counter.takeFoodItem(toServe);
-              if (served != null) {
-                wasServed = true;
-                headCustomer.patienceTimer = 0.0; // Reset patience when served an item
-                counter.addCashBundle(); // Cash bundle placed on counter's right cash tray!
-                headCustomer.receiveItem(served);
-                onCustomerServed?.call(headCustomer, served);
-
-                if (headCustomer.isOrderComplete) {
-                  final hasUnlockedTables = diningTables.any((t) => t.isUnlocked);
-                  final wantsDineIn = hasUnlockedTables &&
-                      headCustomer.desiredChai <= GameBalance.maxDineInOrderItems &&
-                      headCustomer.desiredParatha <= GameBalance.maxDineInOrderItems;
-
-                  if (wantsDineIn) {
-                    // Find first available seat across all unlocked dining tables (M5)
-                    TableSeat? targetSeat;
-                    DiningTable? targetTable;
-                    for (final table in diningTables) {
-                      if (table.isUnlocked) {
-                        final freeSeat = table.firstAvailableSeat;
-                        if (freeSeat != null) {
-                          targetSeat = freeSeat;
-                          targetTable = table;
-                          break;
-                        }
-                      }
-                    }
-
-                    if (targetSeat != null && targetTable != null) {
-                      // Customer claims specific seat and walks to sit down
-                      targetSeat.isOccupied = true;
-                      targetSeat.isSeated = false;
-                      targetSeat.mealHasChai = headCustomer.hasChai;
-                      targetSeat.mealHasParatha = headCustomer.hasParatha;
-                      headCustomer.assignedTable = targetTable;
-                      headCustomer.assignedSeat = targetSeat;
-                      headCustomer.eatDuration = 2.0 + (headCustomer.receivedCount * 1.2);
-                      headCustomer.state = CustomerState.walkingToTable;
-                      headCustomer.targetPosition = targetSeat.position.copy();
-                      queue.dequeue();
-                      onCustomerDinedIn?.call(headCustomer, targetTable);
-                    } else {
-                      // Tables are full or locked! Customer steps to waiting area to wait 2.5s for table
-                      final isLeft = (headCustomer.id % 2 == 0);
-                      final sideX = isLeft ? 270.0 : 630.0;
-                      final offsetX = ((headCustomer.id % 3) - 1) * 20.0;
-                      headCustomer.targetPosition = Vector2(sideX + offsetX, 860.0);
-                      headCustomer.state = CustomerState.waitingForTable;
-                      headCustomer.tableWaitTimer = 0.0;
-                      queue.dequeue();
-                    }
-                  } else {
-                    // Large order (> 3 cups): Strictly Takeaway to go!
-                    _setCustomerLeaving(headCustomer, CustomerState.leavingHappy);
-                    queue.dequeue();
-                  }
-                } else {
-                  // Order has more items remaining: prepare next item!
-                  counter.triggerService();
-                }
-              }
-            }
-          }
-        } else if (!counter.isCashierPresent || counter.totalFoodCount == 0) {
-          headCustomer.state = CustomerState.waitingInQueue;
-        }
-
-        // If customer was NOT served on this tick, patience timer progresses
-        if (!wasServed && !headCustomer.isLeaving) {
-          headCustomer.patienceTimer += dt;
-          if (headCustomer.patienceTimer >= headCustomer.patienceTime) {
-            // Customer leaves disappointed
-            _setCustomerLeaving(headCustomer, CustomerState.leavingUnhappy);
-            queue.dequeue();
-            onCustomerLeftUnhappy?.call(headCustomer);
-          }
-        }
-      }
+    // 3. Service transaction & patience check at head of queue(s)
+    _processQueueAtCounter(dt, queue, counter);
+    if (queue2 != null && counter2 != null && counter2.isUnlocked) {
+      _processQueueAtCounter(dt, queue2!, counter2);
     }
 
     // 4. Despawn customers when they reach the entrance / sidewalk exit
@@ -613,7 +567,8 @@ class CustomerSystem {
       if (customer.isLeaving) {
         final distToExit = customer.position.distanceTo(entrancePosition);
         final isOffSidewalk =
-            customer.position.x <= -40.0 || customer.position.x >= 940.0;
+            customer.position.x <= -40.0 ||
+            customer.position.x >= (entrancePosition.x * 2 + 40.0);
         final isAtEntranceDirect =
             customer.targetPosition.x == entrancePosition.x &&
             distToExit < 24.0;
@@ -626,5 +581,116 @@ class CustomerSystem {
     }
 
     activeCustomers.removeWhere((c) => toRemove.contains(c));
+  }
+
+  void _processQueueAtCounter(
+    double dt,
+    CustomerQueue q,
+    ServingCounter c,
+  ) {
+    final headCustomer = q.head;
+    if (headCustomer == null) return;
+
+    final slot0Pos = q.getSlotPosition(0);
+    final isAtFront = headCustomer.position.distanceTo(slot0Pos) < 22.0;
+
+    if (!isAtFront || headCustomer.isLeaving) return;
+
+    headCustomer.isAtFrontOfQueue = true;
+
+    bool wasServed = false;
+    if (c.isCashierPresent && c.totalFoodCount > 0) {
+      if (headCustomer.state != CustomerState.beingServed) {
+        headCustomer.state = CustomerState.beingServed;
+        c.triggerService();
+      }
+
+      if (c.canServe()) {
+        ItemType? toServe;
+        if (headCustomer.remainingChai > 0 && c.hasFoodItem(primaryItemType)) {
+          toServe = primaryItemType;
+        } else if (headCustomer.remainingParatha > 0 &&
+            c.hasFoodItem(secondaryItemType)) {
+          toServe = secondaryItemType;
+        } else if (headCustomer.remainingTertiary > 0 &&
+            tertiaryItemType != null &&
+            c.hasFoodItem(tertiaryItemType!)) {
+          toServe = tertiaryItemType;
+        }
+
+        if (toServe != null) {
+          final served = c.takeFoodItem(toServe);
+          if (served != null) {
+            wasServed = true;
+            headCustomer.patienceTimer = 0.0;
+            c.addCashBundle();
+            headCustomer.receiveItem(served);
+            onCustomerServed?.call(headCustomer, served);
+
+            if (headCustomer.isOrderComplete) {
+              final hasUnlockedTables = diningTables.any((t) => t.isUnlocked);
+              final wantsDineIn = hasUnlockedTables &&
+                  headCustomer.desiredChai <= GameBalance.maxDineInOrderItems &&
+                  headCustomer.desiredParatha <= GameBalance.maxDineInOrderItems &&
+                  headCustomer.desiredTertiary <= GameBalance.maxDineInOrderItems;
+
+              if (wantsDineIn) {
+                TableSeat? targetSeat;
+                DiningTable? targetTable;
+                for (final table in diningTables) {
+                  if (table.isUnlocked) {
+                    final freeSeat = table.firstAvailableSeat;
+                    if (freeSeat != null) {
+                      targetSeat = freeSeat;
+                      targetTable = table;
+                      break;
+                    }
+                  }
+                }
+
+                if (targetSeat != null && targetTable != null) {
+                  targetSeat.isOccupied = true;
+                  targetSeat.isSeated = false;
+                  targetSeat.mealHasChai = headCustomer.hasChai;
+                  targetSeat.mealHasParatha =
+                      headCustomer.hasParatha || headCustomer.hasTertiary;
+                  headCustomer.assignedTable = targetTable;
+                  headCustomer.assignedSeat = targetSeat;
+                  headCustomer.eatDuration = 2.0 + (headCustomer.receivedCount * 1.2);
+                  headCustomer.state = CustomerState.walkingToTable;
+                  headCustomer.targetPosition = targetSeat.position.copy();
+                  q.dequeue();
+                  onCustomerDinedIn?.call(headCustomer, targetTable);
+                } else {
+                  final isLeft = (headCustomer.id % 2 == 0);
+                  final sideX = isLeft ? 270.0 : 630.0;
+                  final offsetX = ((headCustomer.id % 3) - 1) * 20.0;
+                  headCustomer.targetPosition = Vector2(sideX + offsetX, 860.0);
+                  headCustomer.state = CustomerState.waitingForTable;
+                  headCustomer.tableWaitTimer = 0.0;
+                  q.dequeue();
+                }
+              } else {
+                _setCustomerLeaving(headCustomer, CustomerState.leavingHappy);
+                q.dequeue();
+              }
+            } else {
+              c.triggerService();
+            }
+          }
+        }
+      }
+    } else if (!c.isCashierPresent || c.totalFoodCount == 0) {
+      headCustomer.state = CustomerState.waitingInQueue;
+    }
+
+    if (!wasServed && !headCustomer.isLeaving) {
+      headCustomer.patienceTimer += dt;
+      if (headCustomer.patienceTimer >= headCustomer.patienceTime) {
+        _setCustomerLeaving(headCustomer, CustomerState.leavingUnhappy);
+        q.dequeue();
+        onCustomerLeftUnhappy?.call(headCustomer);
+      }
+    }
   }
 }

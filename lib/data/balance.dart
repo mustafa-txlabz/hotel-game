@@ -23,6 +23,9 @@ class GameBalance {
   static const double customerPatienceTime = 15.0;
   static const double chaiPrice = 10.0;
   static const double parathaPrice = 20.0;
+  static const double burgerPrice = 40.0;
+  static const double friesPrice = 25.0;
+  static const double pizzaPrice = 60.0;
   static const double customerEatDuration = 5.0;
   static const double dineInTip = 25.0;
   static const double dineInTipParatha = 30.0;

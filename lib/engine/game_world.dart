@@ -23,7 +23,9 @@ class GameWorld {
   final PlayerEntity player;
   final ChaiStation chaiStation;
   final ParathaStation parathaStation;
+  final List<ParathaStation> extraStations;
   final ServingCounter counter;
+  final ServingCounter? counter2;
   final TrashBin trashBin;
 
   // HR Desk Station & Staff Management (M6)
@@ -159,12 +161,15 @@ class GameWorld {
   void Function(VipCar car)? onVipCarLeftUnhappy;
 
   bool get isStore2 => progressionConfig.storeId == 'store_2';
+  ItemType get primaryItemType =>
+      isStore2 ? ItemType.burger : ItemType.chai;
   ItemType get secondaryItemType =>
-      isStore2 ? ItemType.burger : ItemType.paratha;
+      isStore2 ? ItemType.fries : ItemType.paratha;
+  ItemType? get tertiaryItemType => isStore2 ? ItemType.pizza : null;
 
   GameWorld({
     double? worldWidth,
-    this.worldHeight = 1200.0,
+    double? worldHeight,
     this.wallThickness = 32.0,
     double initialRupees = 0.0,
     int initialGems = 0,
@@ -185,7 +190,9 @@ class GameWorld {
     HRDesk? hr,
     List<StaffEntity>? staffMembers,
   }) : worldWidth =
-           worldWidth ?? (config?.storeId == 'store_2' ? 1040.0 : 900.0),
+           worldWidth ?? (config?.storeId == 'store_2' ? 1280.0 : 900.0),
+       worldHeight =
+           worldHeight ?? (config?.storeId == 'store_2' ? 1440.0 : 1200.0),
        progressionConfig = config ?? StoreProgressionConfig.store1,
        gems = initialGems,
        _reputationPercent = initialReputationPercent,
@@ -193,29 +200,94 @@ class GameWorld {
        isStoreMasteredCelebrated = initialStoreMasteredCelebrated,
        isMasteryRewardClaimed = initialMasteryRewardClaimed,
        completedMissionIds = initialCompletedMissions ?? <String>{},
-       player = PlayerEntity(startPosition: Vector2(450.0, 600.0)),
-       chaiStation = station ?? ChaiStation(position: Vector2(260.0, 260.0)),
+       player = PlayerEntity(
+         startPosition: (config?.storeId == 'store_2')
+             ? Vector2(540.0, 620.0)
+             : Vector2(450.0, 600.0),
+       ),
+       chaiStation = station ??
+           ChaiStation(
+             position: (config?.storeId == 'store_2')
+                 ? Vector2(220.0, 250.0)
+                 : Vector2(260.0, 260.0),
+             itemType: (config?.storeId == 'store_2')
+                 ? ItemType.burger
+                 : ItemType.chai,
+           ),
        parathaStation =
            parathaStation ??
            ParathaStation(
-             position: Vector2(510.0, 260.0),
+             position: (config?.storeId == 'store_2')
+                 ? Vector2(490.0, 250.0)
+                 : Vector2(510.0, 260.0),
+             id: (config?.storeId == 'store_2')
+                 ? 'fries_fryer'
+                 : 'paratha_station',
+             label: (config?.storeId == 'store_2')
+                 ? 'MASALA FRIES'
+                 : 'TAWA PARATHA',
              itemType: (config?.storeId == 'store_2')
-                 ? ItemType.burger
+                 ? ItemType.fries
                  : ItemType.paratha,
              isUnlocked: false,
            ),
+       extraStations = (config?.storeId == 'store_2')
+           ? [
+               ParathaStation(
+                 position: Vector2(760.0, 250.0),
+                 id: 'pizza_oven',
+                 label: 'PIZZA OVEN',
+                 itemType: ItemType.pizza,
+                 isUnlocked: false,
+               ),
+               ParathaStation(
+                 position: Vector2(1030.0, 250.0),
+                 id: 'burger_grill_2',
+                 label: 'BURGER GRILL #2',
+                 itemType: ItemType.burger,
+                 isUnlocked: false,
+               ),
+             ]
+           : [],
        counter =
-           servingCounter ?? ServingCounter(position: Vector2(450.0, 720.0)),
+           servingCounter ??
+           ((config?.storeId == 'store_2')
+               ? ServingCounter(
+                   position: Vector2(310.0, 720.0),
+                   initialTowers: [
+                     CounterItemTower(itemType: ItemType.burger, count: 0),
+                   ],
+                 )
+               : ServingCounter(position: Vector2(450.0, 720.0))),
+       counter2 = (config?.storeId == 'store_2')
+           ? ServingCounter(
+               position: Vector2(680.0, 720.0),
+               isUnlocked: false,
+               initialTowers: [
+                 CounterItemTower(itemType: ItemType.burger, count: 0),
+               ],
+             )
+           : null,
        trashBin = trash ?? TrashBin(position: Vector2(100.0, 460.0)),
        customerSystem =
            customers ??
-           CustomerSystem(
-             queue: CustomerQueue(
-               headPosition: Vector2(450.0, 782.0),
-               maxCapacity: (config ?? StoreProgressionConfig.store1).queueCapacity,
-             ),
-              entrancePosition: Vector2(450.0, 1245.0),
-           ),
+           ((config?.storeId == 'store_2')
+               ? CustomerSystem(
+                   queue: CustomerQueue(
+                     headPosition: Vector2(310.0, 782.0),
+                     maxCapacity:
+                         (config ?? StoreProgressionConfig.store2).queueCapacity,
+                   ),
+                   entrancePosition: Vector2(640.0, 1485.0),
+                 )
+               : CustomerSystem(
+                   queue: CustomerQueue(
+                     headPosition: Vector2(450.0, 782.0),
+                     maxCapacity:
+                         (config ?? StoreProgressionConfig.store1).queueCapacity,
+                   ),
+                   entrancePosition: Vector2(450.0, 1245.0),
+                 )),
        cashBundles = [],
        floatingTexts = [],
        rupees = initialRupees,
@@ -226,23 +298,23 @@ class GameWorld {
                ? [
                    DiningTable(
                      id: 1,
-                     position: Vector2(200.0, 950.0),
+                     position: Vector2(220.0, 1080.0),
                      isUnlocked: false,
                    ),
                    DiningTable(
                      id: 2,
-                     position: Vector2(500.0, 950.0),
+                     position: Vector2(540.0, 1080.0),
                      isUnlocked: false,
                    ),
                    DiningTable(
                      id: 3,
-                     position: Vector2(860.0, 560.0),
+                     position: Vector2(1060.0, 620.0),
                      isUnlocked: false,
                      isVipTable: true,
                    ),
                    DiningTable(
                      id: 4,
-                     position: Vector2(860.0, 820.0),
+                     position: Vector2(1060.0, 940.0),
                      isUnlocked: false,
                      isVipTable: true,
                    ),
@@ -277,9 +349,19 @@ class GameWorld {
     // Configure initial customer spawn interval based on current reputation
     _updateSpawnInterval();
 
-    // Bind tables and secondary item type to customer system
+    // Bind tables and item types to customer system
     customerSystem.diningTables = diningTables;
+    customerSystem.primaryItemType = primaryItemType;
     customerSystem.secondaryItemType = secondaryItemType;
+    customerSystem.tertiaryItemType = tertiaryItemType;
+    if (isStore2 && counter2 != null) {
+      customerSystem.queue2 = CustomerQueue(
+        headPosition: Vector2(counter2!.position.x, counter2!.position.y + 62.0),
+        maxCapacity: progressionConfig.queueCapacity,
+      );
+      customerSystem.canOrderTertiary =
+          () => extraStations.any((s) => s.id == 'pizza_oven' && s.isUnlocked);
+    }
 
     // Forward customer served events to sound/haptic callback and reputation
     customerSystem.onCustomerServed = (customer, item) {
@@ -328,8 +410,12 @@ class GameWorld {
       final kettlePad = GroundPad(
         id: 'kettle_upgrade',
         type: PadType.machineUpgrade,
-        position: Vector2(375.0, 260.0),
-        title: 'UPGRADE L2',
+        position: progressionConfig.storeId == 'store_2'
+            ? Vector2(335.0, 250.0)
+            : Vector2(375.0, 260.0),
+        title: progressionConfig.storeId == 'store_2'
+            ? 'GRILL #1 L2'
+            : 'UPGRADE L2',
         totalCost: 50.0,
         currentLevel: 1,
         maxLevel: 5,
@@ -355,12 +441,14 @@ class GameWorld {
       );
 
       final secondaryPadTitle =
-          progressionConfig.storeId == 'store_2' ? 'BURGER GRILL' : 'PARATHA TAWA';
+          progressionConfig.storeId == 'store_2' ? 'FRIES FRYER' : 'PARATHA TAWA';
 
       final parathaPad = GroundPad(
         id: 'paratha_station_pad',
         type: PadType.machineUpgrade,
-        position: Vector2(615.0, 260.0),
+        position: progressionConfig.storeId == 'store_2'
+            ? Vector2(605.0, 250.0)
+            : Vector2(615.0, 260.0),
         title: secondaryPadTitle,
         totalCost: GameBalance.parathaUnlockCost,
         currentLevel: 0,
@@ -447,6 +535,58 @@ class GameWorld {
       if (progressionConfig.storeId == 'store_2' && diningTables.length >= 4) {
         groundPads.addAll([
           GroundPad(
+            id: 'pizza_oven_pad',
+            type: PadType.machineUpgrade,
+            position: Vector2(875.0, 250.0),
+            title: 'PIZZA OVEN',
+            totalCost: 160.0,
+            currentLevel: 0,
+            maxLevel: 5,
+            costForLevel: (targetLevel) => 160.0 + (targetLevel - 1) * 90.0,
+            titleForLevel: (targetLevel) =>
+                targetLevel == 1 ? 'PIZZA OVEN' : 'PIZZA L$targetLevel',
+            onLevelUp: (newLevel) {
+              if (extraStations.isNotEmpty) {
+                if (newLevel == 1) {
+                  extraStations[0].isUnlocked = true;
+                } else {
+                  extraStations[0].upgradeTo(newLevel);
+                }
+              }
+            },
+          ),
+          GroundPad(
+            id: 'burger_grill_2_pad',
+            type: PadType.machineUpgrade,
+            position: Vector2(1145.0, 250.0),
+            title: 'GRILL #2',
+            totalCost: 220.0,
+            currentLevel: 0,
+            maxLevel: 5,
+            costForLevel: (targetLevel) => 220.0 + (targetLevel - 1) * 110.0,
+            titleForLevel: (targetLevel) =>
+                targetLevel == 1 ? 'GRILL #2' : 'GRILL2 L$targetLevel',
+            onLevelUp: (newLevel) {
+              if (extraStations.length > 1) {
+                if (newLevel == 1) {
+                  extraStations[1].isUnlocked = true;
+                } else {
+                  extraStations[1].upgradeTo(newLevel);
+                }
+              }
+            },
+          ),
+          GroundPad(
+            id: 'counter_2_pad',
+            type: PadType.floorUnlock,
+            position: Vector2(680.0, 720.0),
+            title: 'COUNTER #2',
+            totalCost: 250.0,
+            onUnlocked: () {
+              counter2?.isUnlocked = true;
+            },
+          ),
+          GroundPad(
             id: 'table_3_unlock',
             type: PadType.floorUnlock,
             position: diningTables[2].position.copy(),
@@ -495,7 +635,11 @@ class GameWorld {
     final kitchenDt = dt * (isKitchenBoostActive ? 2.0 : 1.0);
     chaiStation.update(kitchenDt);
     parathaStation.update(kitchenDt);
+    for (final s in extraStations) {
+      s.update(kitchenDt);
+    }
     counter.update(dt);
+    counter2?.update(dt);
     trashBin.update(dt);
 
     // 2. Update player physics (apply 1.65x speed when staff turbo is active, 1.5x when store boost is active)
@@ -555,7 +699,19 @@ class GameWorld {
         parathaStation.height,
       );
     }
+    for (final s in extraStations) {
+      if (s.isUnlocked) {
+        _resolveBoxCollision(s.position, s.width, s.height);
+      }
+    }
     _resolveBoxCollision(counter.position, counter.width, counter.height);
+    if (counter2 != null && counter2!.isUnlocked) {
+      _resolveBoxCollision(
+        counter2!.position,
+        counter2!.width,
+        counter2!.height,
+      );
+    }
     for (final table in diningTables) {
       if (table.isUnlocked) {
         _resolveBoxCollision(table.position, table.width, table.height);
@@ -570,9 +726,10 @@ class GameWorld {
       );
     }
 
-    // 5. Kitchen Pickup Zone detection (Chai Kettle & Paratha Tawa)
+    // 5. Kitchen Pickup Zone detection
     _checkKettlePickup();
     _checkParathaPickup();
+    _checkExtraStationPickups();
 
     // 6. Food Deposit Zone detection (Left Section of Counter)
     _checkFoodDeposit();
@@ -588,10 +745,9 @@ class GameWorld {
       }
     }
 
-    // 9. Customer AI, queue, patience, and cashier service transactions (M3)
-    // Apply 1.8x frequency when Customer Rush is active
+    // 9. Customer AI, queue, patience, and cashier service transactions (M3 & M14 Dual Counter)
     final customerDt = dt * (isCustomerRushActive ? 1.8 : 1.0);
-    customerSystem.update(customerDt, counter);
+    customerSystem.update(customerDt, counter, counter2: counter2);
 
     // 10. Cash Collection detection (Right Section of Counter)
     _checkCashCollection();
@@ -823,8 +979,8 @@ class GameWorld {
 
     if (chaiStation.isInsidePickupZone(player.position)) {
       if (chaiStation.tryTakeCup()) {
-        player.addItem(ItemType.chai);
-        onItemPickedUp?.call(ItemType.chai);
+        player.addItem(primaryItemType);
+        onItemPickedUp?.call(primaryItemType);
       }
     }
   }
@@ -840,47 +996,65 @@ class GameWorld {
     }
   }
 
-  void _checkFoodDeposit() {
-    if (player.carriedCount == 0) return;
-
-    if (counter.isInsideFoodDepositZone(player.position) &&
-        counter.canDepositFood()) {
-      // Only deposit edible food items onto counter (never dirty trays!)
-      final foodIndex = player.carriedItems.lastIndexWhere(
-        (item) => item != ItemType.dirtyTray,
-      );
-      if (foodIndex != -1) {
-        final foodItem = player.carriedItems[foodIndex];
-        if (counter.addFoodItem(foodItem)) {
-          player.carriedItems.removeAt(foodIndex);
-          onItemDeposited?.call(foodItem);
+  void _checkExtraStationPickups() {
+    if (player.isFull) return;
+    for (final station in extraStations) {
+      if (!station.isUnlocked) continue;
+      if (station.isInsidePickupZone(player.position)) {
+        if (station.tryTakeParatha()) {
+          player.addItem(station.itemType);
+          onItemPickedUp?.call(station.itemType);
+          break;
         }
       }
     }
   }
 
+  void _checkFoodDeposit() {
+    if (player.carriedCount == 0) return;
+    for (final c in [counter, if (counter2 != null && counter2!.isUnlocked) counter2!]) {
+      if (c.isInsideFoodDepositZone(player.position) && c.canDepositFood()) {
+        final foodIndex = player.carriedItems.lastIndexWhere(
+          (item) => item != ItemType.dirtyTray,
+        );
+        if (foodIndex != -1) {
+          final foodItem = player.carriedItems[foodIndex];
+          if (c.addFoodItem(foodItem)) {
+            player.carriedItems.removeAt(foodIndex);
+            onItemDeposited?.call(foodItem);
+          }
+        }
+        return;
+      }
+    }
+  }
+
   void _checkCashierPresence() {
-    // Cashier presence check: Owner standing in center green circle OR hired Cashier on duty
     final isOwnerAtCashier = counter.isInsideCashierZone(player.position);
     counter.isCashierPresent = hasCashier || isOwnerAtCashier;
+
+    if (counter2 != null && counter2!.isUnlocked) {
+      final isOwnerAtCashier2 = counter2!.isInsideCashierZone(player.position);
+      counter2!.isCashierPresent = hasCashier || isOwnerAtCashier2;
+    }
   }
 
   void _checkCashCollection() {
-    if (counter.isInsideCashCollectionZone(player.position) &&
-        counter.canCollectCash()) {
-      counter.cashBundleCount--;
-      counter.triggerCashCollect();
+    for (final c in [counter, if (counter2 != null && counter2!.isUnlocked) counter2!]) {
+      if (c.isInsideCashCollectionZone(player.position) && c.canCollectCash()) {
+        c.cashBundleCount--;
+        c.triggerCashCollect();
 
-      // Launch a flying cash bundle from the right counter surface towards player
-      final spawnX = counter.position.x + 85.0;
-      final spawnY = counter.position.y;
-      final bundle = CashBundleEntity(
-        position: Vector2(spawnX, spawnY),
-        value: 10.0,
-      );
-      bundle.isFlying = true;
-      bundle.spawnBounceTimer = 0.0;
-      cashBundles.add(bundle);
+        final spawnX = c.position.x + 85.0;
+        final spawnY = c.position.y;
+        final bundle = CashBundleEntity(
+          position: Vector2(spawnX, spawnY),
+          value: 10.0,
+        );
+        bundle.isFlying = true;
+        bundle.spawnBounceTimer = 0.0;
+        cashBundles.add(bundle);
+      }
     }
   }
 
@@ -1498,17 +1672,65 @@ class GameWorld {
       return;
     }
 
-    // 4. Counter needs restocking: fetch chai from Kettle or secondary food (Paratha/Burger)!
-    final chaiCount = counter.foodTowers.firstWhere((t) => t.itemType == ItemType.chai, orElse: () => CounterItemTower(itemType: ItemType.chai, count: 0)).count;
-    final parathaCount = counter.foodTowers.firstWhere((t) => t.itemType == secondaryItemType, orElse: () => CounterItemTower(itemType: secondaryItemType, count: 0)).count;
+    // 4. Counter needs restocking: fetch primary food (Chai/Burger), secondary food (Paratha/Fries), or extra stations (Pizza/Burger #2)!
+    final targetCounter = (counter2 != null &&
+            counter2!.isUnlocked &&
+            counter2!.hasFoodRoom &&
+            counter2!.totalFoodCount < counter.totalFoodCount)
+        ? counter2!
+        : counter;
 
-    final canRestockChai = counter.hasFoodRoom && chaiStation.shelfCount > 0;
-    final canRestockParatha = parathaStation.isUnlocked && counter.hasFoodRoom && parathaStation.shelfCount > 0;
+    final primaryCount = targetCounter.foodTowers
+        .firstWhere(
+          (t) => t.itemType == primaryItemType,
+          orElse: () => CounterItemTower(itemType: primaryItemType, count: 0),
+        )
+        .count;
+    final secondaryCount = targetCounter.foodTowers
+        .firstWhere(
+          (t) => t.itemType == secondaryItemType,
+          orElse: () => CounterItemTower(itemType: secondaryItemType, count: 0),
+        )
+        .count;
 
-    final shouldRestockParatha = canRestockParatha && (!canRestockChai || parathaCount < chaiCount);
-    final shouldRestockChai = canRestockChai && !shouldRestockParatha;
+    final canRestockPrimary =
+        targetCounter.hasFoodRoom && chaiStation.shelfCount > 0;
+    final canRestockSecondary = parathaStation.isUnlocked &&
+        targetCounter.hasFoodRoom &&
+        parathaStation.shelfCount > 0;
 
-    if (shouldRestockParatha && !helper.isFull) {
+    // Check extra stations (Pizza Oven, Burger Grill #2)
+    ParathaStation? readyExtra;
+    if (targetCounter.hasFoodRoom) {
+      for (final s in extraStations) {
+        if (s.isUnlocked && s.shelfCount > 0) {
+          readyExtra = s;
+          break;
+        }
+      }
+    }
+
+    final shouldRestockSecondary =
+        canRestockSecondary && (!canRestockPrimary || secondaryCount < primaryCount);
+    final shouldRestockPrimary = canRestockPrimary && !shouldRestockSecondary;
+
+    if (readyExtra != null && !shouldRestockPrimary && !shouldRestockSecondary && !helper.isFull) {
+      helper.assignedTableId = null;
+      helper.targetPosition.x = readyExtra.pickupZoneCenter.x + laneOffset;
+      helper.targetPosition.y = readyExtra.pickupZoneCenter.y;
+      helper.taskState = HelperTaskState.fetchingChai;
+
+      if (readyExtra.isInsidePickupZone(helper.position)) {
+        while (!helper.isFull && readyExtra.shelfCount > 0) {
+          readyExtra.shelfCount--;
+          helper.addItem(readyExtra.itemType);
+          onItemPickedUp?.call(readyExtra.itemType);
+        }
+        helper.taskState =
+            helper.carriedCount > 0 ? HelperTaskState.deliveringChai : HelperTaskState.idle;
+      }
+      return;
+    } else if (shouldRestockSecondary && !helper.isFull) {
       helper.assignedTableId = null;
       helper.targetPosition.x = parathaStation.pickupZoneCenter.x + laneOffset;
       helper.targetPosition.y = parathaStation.pickupZoneCenter.y;
@@ -1527,7 +1749,7 @@ class GameWorld {
         }
       }
       return;
-    } else if (shouldRestockChai && !helper.isFull) {
+    } else if (shouldRestockPrimary && !helper.isFull) {
       helper.assignedTableId = null;
       helper.targetPosition.x = chaiStation.pickupZoneCenter.x + laneOffset;
       helper.targetPosition.y = chaiStation.pickupZoneCenter.y;
@@ -1536,8 +1758,8 @@ class GameWorld {
       if (chaiStation.isInsidePickupZone(helper.position)) {
         while (!helper.isFull && chaiStation.shelfCount > 0) {
           chaiStation.shelfCount--;
-          helper.addItem(ItemType.chai);
-          onItemPickedUp?.call(ItemType.chai);
+          helper.addItem(primaryItemType);
+          onItemPickedUp?.call(primaryItemType);
         }
         if (helper.carriedCount > 0) {
           helper.taskState = HelperTaskState.deliveringChai;
