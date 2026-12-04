@@ -213,6 +213,7 @@ class GameWorld {
              itemType: (config?.storeId == 'store_2')
                  ? ItemType.burger
                  : ItemType.chai,
+             label: (config?.storeId == 'store_2') ? 'BURGER GRILL #1' : 'CHAI',
            ),
        parathaStation =
            parathaStation ??
@@ -279,6 +280,7 @@ class GameWorld {
                          (config ?? StoreProgressionConfig.store2).queueCapacity,
                    ),
                    entrancePosition: Vector2(640.0, 1485.0),
+                   floorBottomY: 1440.0, // Store 2 south wall (world height)
                  )
                : CustomerSystem(
                    queue: CustomerQueue(
@@ -738,9 +740,14 @@ class GameWorld {
     _checkCashierPresence();
 
     // 8. Staff AI Updates (Cashier & Helpers) (M6)
+    // Solid counters helpers route around (data-driven per store layout).
+    final solidCounters = <ServingCounter>[
+      counter,
+      if (counter2 != null && counter2!.isUnlocked) counter2!,
+    ];
     for (final member in staff) {
       if (member.role == StaffRole.helper || member.role == StaffRole.chotu) {
-        _updateHelperAI(member, dt);
+        _updateHelperAI(member, dt, solidCounters);
         _resolveStaffCollisions(member);
       }
     }
@@ -816,7 +823,8 @@ class GameWorld {
     if (player.isOutside) {
       // OUTSIDE ON SIDEWALK
       // 1. South road curb: stops player from walking onto the road
-      const curbLimitY = 1275.0;
+      //    (Store 1: 1200+75 = 1275, Store 2: 1440+75 = 1515)
+      final curbLimitY = worldHeight + 75.0;
       if (player.position.y > curbLimitY - player.radius) {
         player.position.y = curbLimitY - player.radius;
       }
@@ -940,7 +948,7 @@ class GameWorld {
       );
     }
 
-    // 3. Serving Counter (solid for workers)
+    // 3. Serving Counters (solid for workers; matches player collision list)
     _resolveEntityBoxCollision(
       staffMember.position,
       staffMember.radius,
@@ -948,6 +956,15 @@ class GameWorld {
       counter.width,
       counter.height,
     );
+    if (counter2 != null && counter2!.isUnlocked) {
+      _resolveEntityBoxCollision(
+        staffMember.position,
+        staffMember.radius,
+        counter2!.position,
+        counter2!.width,
+        counter2!.height,
+      );
+    }
 
     // 4. Dining Tables (solid for workers when unlocked)
     for (final table in diningTables) {
@@ -1525,7 +1542,11 @@ class GameWorld {
 
   // --- Autonomous Helper / Waiter AI Logic (M6) ---
 
-  void _updateHelperAI(StaffEntity helper, double dt) {
+  void _updateHelperAI(
+    StaffEntity helper,
+    double dt,
+    List<ServingCounter> solidCounters,
+  ) {
     // Apply speed adjustment (and 1.8x when staff turbo boost is active, 1.5x when store boost is active)
     final baseSpeed = helper.isVip
         ? 230.0
@@ -1534,7 +1555,7 @@ class GameWorld {
     helper.speed =
         (isStaffTurboActive ? baseSpeed * 1.8 : baseSpeed) * storeSpeedMult;
 
-    helper.updateMovement(dt);
+    helper.updateMovement(dt, solidCounters);
 
     // Natural lane offset based on worker ID so multiple helpers never overlap on identical tracks
     final laneOffset = ((helper.id % 3) - 1) * 20.0;

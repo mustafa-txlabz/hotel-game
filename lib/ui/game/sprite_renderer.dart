@@ -1109,9 +1109,9 @@ class SpriteRenderer {
     // Front pickup label
     final pzCenter = station.pickupZoneCenter;
     final pzText = TextPainter(
-      text: const TextSpan(
-        text: '🫓 PICKUP PARATHA',
-        style: TextStyle(
+      text: TextSpan(
+        text: '$itemEmoji PICKUP ${station.label}',
+        style: const TextStyle(
           color: Color(0xFFBF360C),
           fontWeight: FontWeight.w900,
           fontSize: 9,
@@ -1311,12 +1311,13 @@ class SpriteRenderer {
       ..strokeWidth = 2.0;
     canvas.drawRRect(padRect, padBorder);
 
-    // Front pickup label
+    // Front pickup label (this store's own machine name & food emoji)
+    final itemEmoji = station.itemType == ItemType.burger ? '🍔' : '☕';
     final pzCenter = station.pickupZoneCenter;
     final pzText = TextPainter(
-      text: const TextSpan(
-        text: '☕ PICKUP CHAI',
-        style: TextStyle(
+      text: TextSpan(
+        text: '$itemEmoji PICKUP ${station.label}',
+        style: const TextStyle(
           color: AppTheme.chaiDarkBrown,
           fontWeight: FontWeight.w900,
           fontSize: 9,

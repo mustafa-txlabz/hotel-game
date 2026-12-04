@@ -92,40 +92,72 @@ class StaffEntity {
     return null;
   }
 
-  /// Determines the effective navigation target to route cleanly around the counter
-  /// through open side corridors when moving between the kitchen and dining zones.
-  Vector2 getEffectiveTarget() {
-    // Counter obstacle bounds with padding
-    const counterTop = 674.0;
-    const counterBottom = 766.0;
-    const counterLeft = 280.0;
-    const counterRight = 620.0;
+  /// Determines the effective navigation target to route cleanly around solid
+  /// serving counters through open side corridors when moving between the
+  /// kitchen and dining zones.
+  ///
+  /// [counters] is the list of solid counters for the CURRENT store layout
+  /// (Store 1 has 1 counter, Store 2 has up to 2), so the pathing is fully
+  /// data-driven and works for any future store geometry — no hardcoded
+  /// coordinates.
+  Vector2 getEffectiveTarget(List<ServingCounter> counters) {
+    if (counters.isEmpty) return targetPosition;
 
-    final crossesY = (position.y <= counterTop && targetPosition.y >= counterBottom) ||
-        (position.y >= counterBottom && targetPosition.y <= counterTop);
+    // Padded solid boxes around each counter. Padding ~= body radius so the
+    // worker's body clears the corners without clipping through.
+    // (Store 1: counter 450x720 300x56 -> box 280..620 / 674..766, exactly
+    //  the historical hardcoded values, so Store 1 behavior is unchanged.)
+    final padX = radius + 2.0;
+    final padY = radius;
 
-    if (!crossesY) {
-      return targetPosition;
+    double bandTop = double.infinity;
+    double bandBottom = double.negativeInfinity;
+    double unionLeft = double.infinity;
+    double unionRight = double.negativeInfinity;
+    var blocked = false;
+
+    for (final c in counters) {
+      final left = c.position.x - c.width / 2 - padX;
+      final right = c.position.x + c.width / 2 + padX;
+      final top = c.position.y - c.height / 2 - padY;
+      final bottom = c.position.y + c.height / 2 + padY;
+
+      if (top < bandTop) bandTop = top;
+      if (bottom > bandBottom) bandBottom = bottom;
+      if (left < unionLeft) unionLeft = left;
+      if (right > unionRight) unionRight = right;
+
+      if (!blocked &&
+          _segmentHitsBox(
+            position.x,
+            position.y,
+            targetPosition.x,
+            targetPosition.y,
+            left,
+            top,
+            right,
+            bottom,
+          )) {
+        blocked = true;
+      }
     }
 
-    final dy = targetPosition.y - position.y;
-    if (dy.abs() < 0.0001) return targetPosition;
+    if (!blocked) return targetPosition;
 
-    final t = (720.0 - position.y) / dy;
-    if (t < 0.0 || t > 1.0) return targetPosition;
+    // Direct path intersects a counter — route through the nearest open side
+    // corridor around the whole counter band (works for 1 or 2+ counters).
+    final leftCorridorX = unionLeft - 50.0;
+    final rightCorridorX = unionRight + 60.0;
+    final northY = bandTop - 24.0;
+    final southY = bandBottom + 4.0;
+    final bandMid = (bandTop + bandBottom) / 2;
 
-    final crossX = position.x + t * (targetPosition.x - position.x);
-    if (crossX < counterLeft || crossX > counterRight) {
-      return targetPosition; // Direct path cleanly passes through side corridors
-    }
+    final goingSouth = position.y < bandMid;
 
-    // Direct path intersects the counter! Route through the closest corridor:
-    final goingSouth = position.y < 720.0;
-
-    final leftNorth = Vector2(230.0, 650.0);
-    final leftSouth = Vector2(230.0, 770.0);
-    final rightNorth = Vector2(680.0, 650.0);
-    final rightSouth = Vector2(680.0, 770.0);
+    final leftNorth = Vector2(leftCorridorX, northY);
+    final leftSouth = Vector2(leftCorridorX, southY);
+    final rightNorth = Vector2(rightCorridorX, northY);
+    final rightSouth = Vector2(rightCorridorX, southY);
 
     final double distLeft;
     final double distRight;
@@ -142,29 +174,29 @@ class StaffEntity {
 
     if (useRight) {
       if (goingSouth) {
-        if (position.y < 650.0 || position.x < 650.0) {
+        if (position.y < northY || position.x < rightCorridorX - 30.0) {
           return rightNorth;
-        } else if (position.y < 770.0) {
+        } else if (position.y < southY) {
           return rightSouth;
         }
       } else {
-        if (position.y > 770.0 || position.x < 650.0) {
+        if (position.y > southY || position.x < rightCorridorX - 30.0) {
           return rightSouth;
-        } else if (position.y > 650.0) {
+        } else if (position.y > northY) {
           return rightNorth;
         }
       }
     } else {
       if (goingSouth) {
-        if (position.y < 650.0 || position.x > 260.0) {
+        if (position.y < northY || position.x > leftCorridorX + 30.0) {
           return leftNorth;
-        } else if (position.y < 770.0) {
+        } else if (position.y < southY) {
           return leftSouth;
         }
       } else {
-        if (position.y > 770.0 || position.x > 260.0) {
+        if (position.y > southY || position.x > leftCorridorX + 30.0) {
           return leftSouth;
-        } else if (position.y > 650.0) {
+        } else if (position.y > northY) {
           return leftNorth;
         }
       }
@@ -173,11 +205,49 @@ class StaffEntity {
     return targetPosition;
   }
 
+  /// Exact Liang-Barsky segment vs axis-aligned box test (also catches
+  /// corner clips the old midline-only test used to miss).
+  bool _segmentHitsBox(
+    double x1,
+    double y1,
+    double x2,
+    double y2,
+    double left,
+    double top,
+    double right,
+    double bottom,
+  ) {
+    double t0 = 0.0;
+    double t1 = 1.0;
+    final dx = x2 - x1;
+    final dy = y2 - y1;
+
+    bool clip(double p, double q) {
+      if (p.abs() < 1e-9) return q >= 0.0;
+      final r = q / p;
+      if (p < 0.0) {
+        if (r > t1) return false;
+        if (r > t0) t0 = r;
+      } else {
+        if (r < t0) return false;
+        if (r < t1) t1 = r;
+      }
+      return true;
+    }
+
+    if (!clip(-dx, x1 - left)) return false;
+    if (!clip(dx, right - x1)) return false;
+    if (!clip(-dy, y1 - top)) return false;
+    if (!clip(dy, bottom - y1)) return false;
+    return t0 <= t1;
+  }
+
   /// Updates movement towards targetPosition, routing cleanly around solid counters.
-  void updateMovement(double dt) {
+  /// [counters] = the current store's solid counters (data-driven layout).
+  void updateMovement(double dt, List<ServingCounter> counters) {
     if (dt <= 0.0) return;
 
-    final effectiveTarget = getEffectiveTarget();
+    final effectiveTarget = getEffectiveTarget(counters);
     final dist = position.distanceTo(effectiveTarget);
     final finalDist = position.distanceTo(targetPosition);
     final step = speed * dt;

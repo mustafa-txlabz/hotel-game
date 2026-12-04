@@ -57,6 +57,16 @@ class CustomerEntity {
   // Whether customer is currently at 1st position (head of queue) at the counter
   bool isAtFrontOfQueue;
 
+  // Door pathing data (set per-store by CustomerSystem at spawn time).
+  // Defaults reproduce Store 1's original doorway (x 360-540, sidewalk 1245).
+  final double doorX; // Door center X on the south wall
+  final double sidewalkY; // Sidewalk Y just outside the door (entrance Y)
+  final double floorBottomY; // Store floor bottom Y (sidewalk threshold)
+
+  // Latched true once the customer reaches the doorway on the sidewalk, so the
+  // diagonal walk through the door doesn't bounce back to the checkpoint.
+  bool hasAlignedToDoor;
+
   bool get isAtFrontOfCounter =>
       isAtFrontOfQueue || state == CustomerState.beingServed;
 
@@ -75,6 +85,10 @@ class CustomerEntity {
     double? eatDuration,
     this.tableWaitDuration = GameBalance.customerTableWaitDuration,
     this.variant = 0,
+    this.doorX = 450.0,
+    this.sidewalkY = 1245.0,
+    this.floorBottomY = 1200.0,
+    this.hasAlignedToDoor = false,
   }) : position = startPosition.copy(),
        angle = -math.pi / 2, // Facing North (towards counter)
        state = CustomerState.spawning,
@@ -144,17 +158,21 @@ class CustomerEntity {
       return;
     }
 
-    // Effective target for sidewalk pathfinding
+    // Effective target for doorway pathfinding (door data is per-store)
     Vector2 effectiveTarget = targetPosition;
-    if (position.y >= 1200.0 && targetPosition.y < 1200.0) {
-      // Entering from sidewalk: first navigate horizontally to door center (450, 1245)
-      if ((position.x - 450.0).abs() > 8.0) {
-        effectiveTarget = Vector2(450.0, 1245.0);
+    if (position.y >= floorBottomY && targetPosition.y < floorBottomY) {
+      // Entering from sidewalk: align with the doorway first, then latch so
+      // the customer commits to the straight path in and never bounces back.
+      if ((position.x - doorX).abs() <= 8.0) {
+        hasAlignedToDoor = true;
+      } else if (!hasAlignedToDoor) {
+        effectiveTarget = Vector2(doorX, sidewalkY);
       }
-    } else if (isLeaving && position.y < 1200.0) {
-      // Leaving from inside: first navigate through the door (450, 1220)
-      if (position.distanceTo(Vector2(450.0, 1220.0)) > 6.0) {
-        effectiveTarget = Vector2(450.0, 1220.0);
+    } else if (isLeaving && position.y < floorBottomY) {
+      // Leaving from inside: first step through the doorway, then to the exit
+      final doorCheckpoint = Vector2(doorX, floorBottomY + 20.0);
+      if (position.distanceTo(doorCheckpoint) > 6.0) {
+        effectiveTarget = doorCheckpoint;
       }
     }
 
@@ -264,6 +282,10 @@ class CustomerSystem {
   final CustomerQueue queue;
   final List<CustomerEntity> activeCustomers;
   final Vector2 entrancePosition;
+
+  /// Store floor bottom Y (south wall). Customers at/below this are on the
+  /// sidewalk; doorway pathing uses it. Defaults to Store 1's 1200.0.
+  final double floorBottomY;
   List<DiningTable> diningTables;
 
   double spawnInterval;
@@ -289,6 +311,7 @@ class CustomerSystem {
     CustomerQueue? queue,
     Vector2? entrancePosition,
     List<DiningTable>? tables,
+    this.floorBottomY = 1200.0,
     this.spawnInterval = GameBalance.customerSpawnInterval,
   }) : queue = queue ?? CustomerQueue(),
        entrancePosition = entrancePosition ?? Vector2(450.0, 1245.0),
@@ -300,7 +323,10 @@ class CustomerSystem {
   /// Sets up a customer to depart the store and path along the sidewalk to exit.
   void _setCustomerLeaving(CustomerEntity customer, CustomerState leavingState) {
     customer.state = leavingState;
-    final exitX = (customer.id % 2 == 0) ? -70.0 : 970.0;
+    // Left exit stays off-screen at x -70; right exit scales with store width
+    // (Store 1: 450*2+70 = 970, Store 2: 640*2+70 = 1350 > despawn threshold).
+    final exitX =
+        (customer.id % 2 == 0) ? -70.0 : (entrancePosition.x * 2 + 70.0);
     customer.targetPosition = entrancePosition.y >= 1200.0
         ? Vector2(exitX, entrancePosition.y)
         : entrancePosition.copy();
@@ -351,6 +377,9 @@ class CustomerSystem {
       desiredParatha: desiredParatha,
       desiredTertiary: desiredTertiary,
       variant: (nextCustomerId) % 4,
+      doorX: entrancePosition.x,
+      sidewalkY: entrancePosition.y,
+      floorBottomY: floorBottomY,
     );
 
     activeCustomers.add(customer);
@@ -362,7 +391,7 @@ class CustomerSystem {
   /// Spawns a customer when the queue is full who observes the crowd and leaves unhappy.
   CustomerEntity? spawnCrowdedCustomer() {
     final isLeft = (nextCustomerId % 2 == 0);
-    final sidewalkSpawnX = isLeft ? -50.0 : 950.0;
+    final sidewalkSpawnX = isLeft ? -50.0 : (entrancePosition.x * 2 + 50.0);
     final startPos = entrancePosition.y >= 1200.0
         ? Vector2(sidewalkSpawnX, entrancePosition.y)
         : entrancePosition.copy();
@@ -370,13 +399,17 @@ class CustomerSystem {
     final customer = CustomerEntity(
       id: nextCustomerId++,
       startPosition: startPos,
+      // Just inside the doorway so they see the crowd, react, and turn back
       targetPosition: Vector2(
         entrancePosition.x,
-        entrancePosition.y > 1200.0 ? 1160.0 : entrancePosition.y - 45.0,
+        floorBottomY - 40.0,
       ),
       desiredItem: ItemType.chai,
       desiredCount: 1,
       variant: (nextCustomerId) % 4,
+      doorX: entrancePosition.x,
+      sidewalkY: entrancePosition.y,
+      floorBottomY: floorBottomY,
     );
 
     activeCustomers.add(customer);
@@ -474,7 +507,9 @@ class CustomerSystem {
 
       // Transition to waitingInQueue when reached destination slot, or leavingUnhappy if crowded out
       if (customer.state == CustomerState.spawning && !customer.isMoving) {
-        if (queue.customers.contains(customer)) {
+        final joinedQueue = queue.customers.contains(customer) ||
+            (queue2?.customers.contains(customer) ?? false);
+        if (joinedQueue) {
           customer.state = CustomerState.waitingInQueue;
         } else {
           _setCustomerLeaving(customer, CustomerState.leavingUnhappy);
@@ -662,8 +697,11 @@ class CustomerSystem {
                   q.dequeue();
                   onCustomerDinedIn?.call(headCustomer, targetTable);
                 } else {
+                  // Wait beside this queue's own line, spaced clear of it so
+                  // diners never cluster on top of the queue (Store 1: 450±180
+                  // = 270/630, Store 2: queue 310→130/490, queue2 680→500/860).
                   final isLeft = (headCustomer.id % 2 == 0);
-                  final sideX = isLeft ? 270.0 : 630.0;
+                  final sideX = q.headPosition.x + (isLeft ? -180.0 : 180.0);
                   final offsetX = ((headCustomer.id % 3) - 1) * 20.0;
                   headCustomer.targetPosition = Vector2(sideX + offsetX, 860.0);
                   headCustomer.state = CustomerState.waitingForTable;

@@ -18,6 +18,9 @@ class ChaiStation {
 
   // Brewing / primary cooking properties
   final ItemType itemType;
+
+  // Display name for pickup pad labels (Store 1: 'CHAI', Store 2: 'BURGER GRILL #1')
+  final String label;
   double brewTime; // Seconds per item
   double brewTimer;
   int shelfCapacity;
@@ -32,6 +35,7 @@ class ChaiStation {
   ChaiStation({
     Vector2? position,
     this.itemType = ItemType.chai,
+    this.label = 'CHAI',
     this.width = 130.0,
     this.height = 70.0,
     this.brewTime = 1.0,

@@ -6,7 +6,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:chai_dhaba_empire/data/balance.dart';
 import 'package:chai_dhaba_empire/data/progression_config.dart';
 import 'package:chai_dhaba_empire/engine/customer_ai.dart';
+import 'package:chai_dhaba_empire/engine/entities.dart';
 import 'package:chai_dhaba_empire/engine/game_world.dart';
+import 'package:chai_dhaba_empire/engine/staff_ai.dart';
 import 'package:chai_dhaba_empire/engine/stations.dart';
 import 'package:chai_dhaba_empire/services/ads_service.dart';
 import 'package:chai_dhaba_empire/state/game_controller.dart';
@@ -128,6 +130,221 @@ void main() {
       world.customerSystem.spawnTimer = 10.0;
       world.tick(0.1);
       expect(world.customerSystem.queue2!.count, greaterThanOrEqualTo(1));
+    });
+
+    test('Store 2 customers enter through the doorway instead of crossing walls', () {
+      final system = CustomerSystem(
+        queue: CustomerQueue(
+          headPosition: Vector2(310.0, 782.0),
+          maxCapacity: 12,
+        ),
+        entrancePosition: Vector2(640.0, 1485.0),
+        floorBottomY: 1440.0,
+      );
+
+      // Spawns on the right sidewalk scaled to store width (640*2+50 = 1330)
+      final c = system.spawnCustomer(desiredChai: 1)!;
+      expect(c.position.x, 1330.0);
+      expect(c.position.y, 1485.0);
+
+      // Walk until crossing the south wall: must pass through the doorway (x 550-730)
+      var crossed = false;
+      var crossX = 0.0;
+      for (var i = 0; i < 100 && !crossed; i++) {
+        final prevY = c.position.y;
+        system.update(0.1, ServingCounter());
+        if (prevY >= 1440.0 && c.position.y < 1440.0) {
+          crossed = true;
+          crossX = c.position.x;
+        }
+      }
+      expect(crossed, isTrue, reason: 'customer must enter the store');
+      expect(
+        crossX,
+        inInclusiveRange(550.0, 730.0),
+        reason: 'customer must cross the wall through the doorway',
+      );
+
+      // Then walk to the queue slot and wait in line
+      for (var i = 0; i < 300 && c.state == CustomerState.spawning; i++) {
+        system.update(0.1, ServingCounter());
+      }
+      expect(c.state, CustomerState.waitingInQueue);
+    });
+
+    test('Store 2 crowded-out customers spawn scaled and right-side leavers despawn', () {
+      // Store 1 regression: default system keeps the original behavior
+      final store1 = CustomerSystem(queue: CustomerQueue(maxCapacity: 1));
+      store1.spawnCustomer();
+      final crowded1 = store1.spawnCrowdedCustomer()!;
+      expect(crowded1.targetPosition.x, 450.0);
+      expect(crowded1.targetPosition.y, 1160.0);
+
+      final system = CustomerSystem(
+        queue: CustomerQueue(maxCapacity: 2),
+        entrancePosition: Vector2(640.0, 1485.0),
+        floorBottomY: 1440.0,
+      );
+      system.spawnCustomer();
+      system.spawnCustomer();
+      final crowded = system.spawnCrowdedCustomer()!;
+      expect(crowded.position.x, 1330.0); // right sidewalk scaled to store width
+      expect(crowded.targetPosition.x, 640.0);
+      expect(crowded.targetPosition.y, 1400.0); // just inside the doorway
+
+      // Walk in, react, turn back, and exit past the despawn threshold (1320)
+      for (var i = 0; i < 400 && system.activeCustomers.contains(crowded); i++) {
+        system.update(0.1, ServingCounter());
+      }
+      expect(
+        system.activeCustomers.contains(crowded),
+        isFalse,
+        reason: 'right-side leavers must despawn instead of piling up outside',
+      );
+    });
+
+    test('Store 2 Counter #2 customers wait in line instead of turning back', () {
+      final world = GameWorld(config: StoreProgressionConfig.store2);
+      world.counter2!.isUnlocked = true;
+      world.hireCashier(free: true);
+
+      final c = world.customerSystem.spawnCustomer(
+        desiredChai: 1,
+        targetQueue: world.customerSystem.queue2!,
+      )!;
+      expect(world.customerSystem.queue2!.count, 1);
+
+      // Reach the queue slot: must wait in line, not turn around and leave
+      c.position.x = 680.0;
+      c.position.y = 782.0;
+      for (var i = 0; i < 10; i++) {
+        world.tick(0.1);
+      }
+
+      expect(c.state, CustomerState.waitingInQueue);
+      expect(c.isLeaving, isFalse);
+    });
+
+    test('Every machine shows its own name on the pickup pad label', () {
+      final s1 = GameWorld();
+      expect(s1.chaiStation.label, 'CHAI');
+      expect(s1.parathaStation.label, 'TAWA PARATHA');
+
+      final s2 = GameWorld(config: StoreProgressionConfig.store2);
+      expect(s2.chaiStation.itemType, ItemType.burger);
+      expect(s2.chaiStation.label, 'BURGER GRILL #1');
+      expect(s2.parathaStation.label, 'MASALA FRIES');
+      expect(s2.extraStations[0].label, 'PIZZA OVEN');
+      expect(s2.extraStations[1].label, 'BURGER GRILL #2');
+    });
+
+    test('Store 2 helper reaches a dirty table without clipping through Counter 1', () {
+      final world = GameWorld(config: StoreProgressionConfig.store2);
+
+      // Unlock Table 1 (south of Counter 1) and leave a dirty tray on it
+      final table = world.diningTables[0];
+      table.isUnlocked = true;
+      table.seats.first.hasDirtyTray = true;
+
+      // Busboy standing in the kitchen (north side), straight above Counter 1
+      final helper = StaffEntity(
+        id: 90,
+        name: 'Busboy',
+        role: StaffRole.helper,
+        startPosition: Vector2(220, 250),
+        duty: HelperDuty.busboy,
+      );
+      world.staff.add(helper);
+
+      // Simulate 20 seconds of gameplay
+      for (var i = 0; i < 20 * 60; i++) {
+        world.tick(1 / 60);
+        final insideCounter1 = helper.position.x > 160 &&
+            helper.position.x < 460 &&
+            helper.position.y > 692 &&
+            helper.position.y < 748;
+        expect(
+          insideCounter1,
+          isFalse,
+          reason: 'helper clipped through Counter 1 at tick $i '
+              '(pos ${helper.position.x}, ${helper.position.y})',
+        );
+      }
+
+      // The whole point: the tray must actually get picked up (on the old
+      // hardcoded Store-1 pathing the helper got stuck on the counter forever)
+      expect(
+        table.seats.first.hasDirtyTray,
+        isFalse,
+        reason: 'helper never reached the dirty table (stuck on counter)',
+      );
+    });
+
+    test('Store 1 helper crossing behavior unchanged (regression)', () {
+      final world = GameWorld(config: StoreProgressionConfig.store1);
+
+      final table = world.diningTables[0];
+      table.isUnlocked = true;
+      table.seats.first.hasDirtyTray = true;
+
+      final helper = StaffEntity(
+        id: 91,
+        name: 'Busboy',
+        role: StaffRole.helper,
+        startPosition: Vector2(450, 400),
+        duty: HelperDuty.busboy,
+      );
+      world.staff.add(helper);
+
+      for (var i = 0; i < 20 * 60; i++) {
+        world.tick(1 / 60);
+        final insideCounter = helper.position.x > 300 &&
+            helper.position.x < 600 &&
+            helper.position.y > 692 &&
+            helper.position.y < 748;
+        expect(
+          insideCounter,
+          isFalse,
+          reason: 'helper clipped through Store 1 counter at tick $i '
+              '(pos ${helper.position.x}, ${helper.position.y})',
+        );
+      }
+
+      expect(
+        table.seats.first.hasDirtyTray,
+        isFalse,
+        reason: 'Store 1 helper must still reach its dirty table',
+      );
+    });
+
+    test('Helper counter avoidance uses live store geometry (Store 1 corridors preserved)', () {
+      // Store 1: reproduces the historical hardcoded corridors exactly
+      final s1 = GameWorld(config: StoreProgressionConfig.store1);
+      final h1 = StaffEntity(
+        id: 1,
+        name: 'W',
+        role: StaffRole.helper,
+        startPosition: Vector2(450, 300),
+      );
+      h1.targetPosition.x = 450;
+      h1.targetPosition.y = 1000;
+      final eff1 = h1.getEffectiveTarget([s1.counter]);
+      expect(eff1.x, 230.0, reason: 'Store 1 left corridor X must stay 230');
+      expect(eff1.y, 650.0, reason: 'Store 1 north waypoint Y must stay 650');
+
+      // Store 2: corridor computed from Counter 1's REAL box (padded 140..480)
+      final s2 = GameWorld(config: StoreProgressionConfig.store2);
+      final h2 = StaffEntity(
+        id: 2,
+        name: 'W',
+        role: StaffRole.helper,
+        startPosition: Vector2(220, 250),
+      );
+      h2.targetPosition.x = 220;
+      h2.targetPosition.y = 1028;
+      final eff2 = h2.getEffectiveTarget([s2.counter]);
+      expect(eff2.x, 90.0, reason: 'Store 2 corridor must clear Counter 1 (140 - 50)');
+      expect(eff2.y, 650.0);
     });
   });
 
